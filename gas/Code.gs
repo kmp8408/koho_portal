@@ -1,5 +1,5 @@
 /******************************************************
-* 広報募集部ポータルくん v1.4.1 GAS（骨子）
+* 広報募集部ポータルくん v1.4.2 GAS（骨子）
 * - 認証: 共通ユーザーマスター（G列=広報募集部権限）
 *   権限は admin / kouhou / user / 空欄。「空欄」と「user」は別物（2026-12-05 KMP確認）:
 *   ポータルへのログインはマスター登録者全員ができるが、事前相談くんを使えるのは
@@ -45,7 +45,7 @@ const DEFAULT_CRITERIA = {
 function doPost(e) {
   const body = JSON.parse(e.postData.contents);
   const fn = { login, changePassword, getUsers, saveUsers, getPortalLinks, savePortalLinks,
-    getMasterData, registerRecords, getRecordsBySchool, updateRecord, deleteRecord, initializeRecords, exportRecordsXlsx, addSchool,
+    getMasterData, registerRecords, getRecordsBySchool, updateRecord, deleteRecord, initializeRecords, exportRecordsData, addSchool,
     getSettings, saveCriteria, saveKatenList, getJukuList, getJukuFull, uploadJukuList, getSummary, getSchools, renameSchool, saveSchoolsBulk }[body.action];
   if (!fn) return out({ status: 'error', message: 'unknown action' });
   try { return out(fn(body)); }
@@ -412,8 +412,9 @@ function initializeRecords({ userId }) {
   } finally { lock.releaseLock(); }
 }
 
-/* 全レコードのExcel出力（admin のみ）: 記録を1行=1生徒に展開して .xlsx を返す */
-function exportRecordsXlsx({ userId }) {
+/* 全レコード出力（admin のみ）: 記録を1行=1生徒に展開した表データを返す。
+   .xlsx ファイル自体は画面側で組み立てる（UrlFetchApp の追加権限が要らないようにするため） */
+function exportRecordsData({ userId }) {
   if (!isAdmin(userId)) return { status: 'error', message: '権限がありません' };
   const ss = dataSS();
   const vals = ss.getSheetByName('記録').getDataRange().getValues().slice(1);
@@ -447,20 +448,7 @@ function exportRecordsXlsx({ userId }) {
         (d.final || {}).kangaku || '', (d.final || {}).exe || '', (d.final || {}).tokushin || '',
         attrs, d.biko || d.comment || '', d.jukuLinkedName || '', d.jukuSpellingDiff ? 'あり' : '', d.updatedByName || '', d.updatedAt || '']));
   });
-  const tmp = SpreadsheetApp.create('全レコード出力');
-  const tsh = tmp.getActiveSheet();
-  tsh.setName('全レコード');
-  tsh.getRange(1, 1, rows.length, header.length).setValues(rows);
-  SpreadsheetApp.flush();
-  // DriveApp の getBlob() はネイティブ形式を PDF で返すため getAs(xlsx) は使えない。
-  // Drive API の export で xlsx に変換して取得する。
-  const file = DriveApp.getFileById(tmp.getId());
-  const exportUrl = 'https://www.googleapis.com/drive/v3/files/' + tmp.getId()
-    + '/export?mimeType=' + encodeURIComponent('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  const resp = UrlFetchApp.fetch(exportUrl, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } });
-  const blob = resp.getBlob();
-  file.setTrashed(true);
-  return { status: 'ok', count: rows.length - 1, filename: '全レコード.xlsx', base64: Utilities.base64Encode(blob.getBytes()) };
+  return { status: 'ok', count: rows.length - 1, headers: header, rows: rows.slice(1) };
 }
 
 /* 表記ゆれ正規化（検索・照合専用。保存データは元の表記のまま）:
