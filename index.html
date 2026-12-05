@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>広報募集部ポータルくん v1.3.0</title>
+<title>広報募集部ポータルくん v1.4.0</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📣</text></svg>">
 <style>
   * { box-sizing: border-box; }
@@ -121,7 +121,7 @@
 <header class="portal-header">
   <div class="brand-area">
     <h1 id="headerBrandTitle" title="ポータル画面へ戻る">📣 広報募集部ポータルくん</h1>
-    <span class="version-tag">v1.3.0</span>
+    <span class="version-tag">v1.4.0</span>
   </div>
   <div id="headerUserArea" class="user-info hidden">
     <button type="button" id="backToPortalBtn" class="btn-home hidden">🏠 ポータルへ</button>
@@ -210,7 +210,9 @@
      ======================================================== -->
 <div id="jizenView" class="container hidden">
   <div class="app-title-bar">
-    <h2>事前相談くん v1.3.0</h2>
+    <h2>事前相談くん v1.4.0</h2>
+    <button type="button" class="btn-sub hidden" id="exportRecordsBtn">⬇ 全レコードDL</button>
+    <button type="button" class="btn-sub hidden" id="initRecordsBtn" style="color:#dc2626;border-color:#fca5a5">🗑 レコード初期化</button>
     <button type="button" class="btn-sub" onclick="showScreen('portal')">🏠 ポータルへ戻る</button>
   </div>
   <div id="jizen-status" class="status-msg"></div>
@@ -739,7 +741,36 @@ $("tileJizen").addEventListener("click", () => {
   if (!canJizen){ alert("事前相談くんの利用権限がありません。"); return; }
   // 塾リストタブは kouhou / admin のときだけ表示する（中身もサーバー側で制限）
   $("tab-juku").classList.toggle("hidden", !["kouhou", "admin"].includes(sessionAuth.role));
+  // 全レコードDL・レコード初期化は admin のときだけ表示する（サーバー側でも admin 必須）
+  const isAdmin = sessionAuth.role === "admin";
+  $("exportRecordsBtn").classList.toggle("hidden", !isAdmin);
+  $("initRecordsBtn").classList.toggle("hidden", !isAdmin);
   showScreen("jizen");
+});
+$("exportRecordsBtn").addEventListener("click", async () => {
+  try {
+    const res = await callGas({ action: "exportRecordsXlsx", userId: sessionAuth.userId });
+    if (res.status !== "ok"){ alert(res.message || "出力に失敗しました。"); return; }
+    const bin = atob(res.base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = res.filename || "全レコード.xlsx"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    alert(`全レコード（${res.count}件）をExcelファイルに出力しました。`);
+  } catch (err) { alert("通信エラー: " + err.message); }
+});
+$("initRecordsBtn").addEventListener("click", async () => {
+  if (!confirm("登録レコードをすべて削除して初期化しますか？\n・「記録」「記録バックアップ」「登録バッチ」のデータ行を消し、カウンタを0に戻します\n・判定基準・加点リスト・学校リスト・塾相談リストは削除されません\nこの操作は取り消せません。")) return;
+  try {
+    const res = await callGas({ action: "initializeRecords", userId: sessionAuth.userId });
+    if (res.status !== "ok"){ alert(res.message || "初期化に失敗しました。"); return; }
+    alert(`初期化しました（レコード ${res.count} 件を削除）。`);
+    $("confirm-list").innerHTML = "";
+    $("confirm-detail-card").classList.add("hidden");
+    confirmTarget = null; confirmRecords = [];
+  } catch (err) { alert("通信エラー: " + err.message); }
 });
 $("tileUsers").addEventListener("click", () => { if (sessionAuth.permissions && sessionAuth.permissions.canEditUsers) showScreen("users"); });
 /* パスワード変更はタイルを置かず、右上のユーザー名ボタンから開く */

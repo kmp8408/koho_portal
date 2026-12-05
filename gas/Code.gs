@@ -1,5 +1,5 @@
 /******************************************************
-* 広報募集部ポータルくん v1.3.0 GAS（骨子）
+* 広報募集部ポータルくん v1.4.0 GAS（骨子）
 * - 認証: 共通ユーザーマスター（G列=広報募集部権限）
 *   権限は admin / kouhou / user / 空欄。「空欄」と「user」は別物（2026-12-05 KMP確認）:
 *   ポータルへのログインはマスター登録者全員ができるが、事前相談くんを使えるのは
@@ -45,7 +45,7 @@ const DEFAULT_CRITERIA = {
 function doPost(e) {
   const body = JSON.parse(e.postData.contents);
   const fn = { login, changePassword, getUsers, saveUsers, getPortalLinks, savePortalLinks,
-    getMasterData, registerRecords, getRecordsBySchool, updateRecord, deleteRecord, addSchool,
+    getMasterData, registerRecords, getRecordsBySchool, updateRecord, deleteRecord, initializeRecords, exportRecordsXlsx, addSchool,
     getSettings, saveCriteria, saveKatenList, getJukuList, getJukuFull, uploadJukuList, getSummary, getSchools, renameSchool, saveSchoolsBulk }[body.action];
   if (!fn) return out({ status: 'error', message: 'unknown action' });
   try { return out(fn(body)); }
@@ -382,6 +382,80 @@ function deleteRecord({ userId, seq }) {
     SpreadsheetApp.flush();
     return { status: 'ok' };
   } finally { lock.releaseLock(); }
+}
+
+function isAdmin(userId) { return roleOf(userId) === 'admin'; }
+
+/* 初期化（admin のみ）: 登録レコードまわりだけをまっさらに戻す。
+   記録・記録バックアップ・登録バッチのデータ行を消し、カウンタを0に戻す。
+   判定基準・加点リスト・学校リスト・塾相談リストには触らない。
+   登録バッチも消すのは、初期化後に同じ内容を登録し直せるようにするため。 */
+function initializeRecords({ userId }) {
+  if (!isAdmin(userId)) return { status: 'error', message: '権限がありません' };
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const ss = dataSS();
+    const clearData = name => {
+      const sh = ss.getSheetByName(name);
+      if (!sh) return 0;
+      const n = sh.getLastRow() - 1;
+      if (n > 0) sh.deleteRows(2, n);
+      return Math.max(n, 0);
+    };
+    const count = clearData('記録');
+    clearData('記録バックアップ');
+    clearData('登録バッチ');
+    ss.getSheetByName('カウンタ').getRange('A1').setValue(0);
+    SpreadsheetApp.flush();
+    ss.getSheetByName('記録バックアップ').appendRow(['初期化', new Date(), userId, 'レコード初期化（' + count + '件削除）']);
+    return { status: 'ok', count };
+  } finally { lock.releaseLock(); }
+}
+
+/* 全レコードのExcel出力（admin のみ）: 記録を1行=1生徒に展開して .xlsx を返す */
+function exportRecordsXlsx({ userId }) {
+  if (!isAdmin(userId)) return { status: 'error', message: '権限がありません' };
+  const ss = dataSS();
+  const vals = ss.getSheetByName('記録').getDataRange().getValues().slice(1);
+  const courses = ['専：関学', '専：エグゼ', '専：特進', '併：関学', '併：エグゼ', '併：特進'];
+  const header = ['連番', '登録日時', '記録者', '学校名', '氏名', '性別', '区分', '塾名・教室名', '相談ID',
+    '内申（2学期のみ）5教科', '内申（2学期のみ）9教科', '内申（1・2学期）5教科', '内申（1・2学期）9教科',
+    '実力テスト1回目 合計', '実力テスト1回目 平均', '実力テスト2回目 合計', '実力テスト2回目 平均', '実力テスト3回目 合計', '実力テスト3回目 平均']
+    .concat(courses.map(c => '内申判定 ' + c))
+    .concat(courses.map(c => '実力テスト判定 ' + c))
+    .concat(['特待（内申）', '特待（実力テスト）', '塾相談で○のコース', '最終決定 関学', '最終決定 エグゼ', '最終決定 特進', '属性', '備考', '塾相談リストの氏名', '表記差異', '最終訂正者', '最終訂正日時']);
+  const rows = [header];
+  vals.forEach(r => {
+    let d = {};
+    try { d = JSON.parse(r[3] || '{}'); } catch (e) { d = {}; }
+    const nb = Array.isArray(d.naishin) ? d.naishin : [];
+    const bT2 = nb.length >= 2 ? nb[0] : null;
+    const b12 = nb.length >= 2 ? nb[1] : (nb[0] || null);
+    const jt = i => (d.jitsute && d.jitsute[i]) || {};
+    const attrs = d.attrs ? [['カトリック', d.attrs.catholic], ['兄弟', d.attrs.sibling], ['卒業生', d.attrs.grad]].filter(x => x[1]).map(x => x[0]).join('・') : '';
+    const jukuMarks = Array.isArray(d.judgeJuku) ? courses.filter((c, i) => d.judgeJuku[i]).join('・') : '';
+    rows.push([r[0], r[1] ? Utilities.formatDate(new Date(r[1]), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm:ss') : '', d.registeredByName || r[2] || '',
+      d.school || '', d.name || '', d.sex || '', d.shibo || '', d.jukuName || '', d.soudanId || '',
+      bT2 ? (bT2.five != null ? bT2.five : '') : '', bT2 ? (bT2.nine != null ? bT2.nine : '') : '',
+      b12 ? (b12.five != null ? b12.five : '') : '', b12 ? (b12.nine != null ? b12.nine : '') : '',
+      jt(0).total != null ? jt(0).total : '', jt(0).avg != null ? jt(0).avg : '',
+      jt(1).total != null ? jt(1).total : '', jt(1).avg != null ? jt(1).avg : '',
+      jt(2).total != null ? jt(2).total : '', jt(2).avg != null ? jt(2).avg : '']
+      .concat(courses.map((c, i) => (d.judgeNaishin || [])[i] || ''))
+      .concat(courses.map((c, i) => (d.judgeJitsute || [])[i] || ''))
+      .concat([d.tokutaiNaishin || '', d.tokutaiJitsute || '', jukuMarks,
+        (d.final || {}).kangaku || '', (d.final || {}).exe || '', (d.final || {}).tokushin || '',
+        attrs, d.biko || d.comment || '', d.jukuLinkedName || '', d.jukuSpellingDiff ? 'あり' : '', d.updatedByName || '', d.updatedAt || '']));
+  });
+  const tmp = SpreadsheetApp.create('全レコード出力');
+  const tsh = tmp.getActiveSheet();
+  tsh.setName('全レコード');
+  tsh.getRange(1, 1, rows.length, header.length).setValues(rows);
+  SpreadsheetApp.flush();
+  const file = DriveApp.getFileById(tmp.getId());
+  const blob = file.getBlob().getAs('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  file.setTrashed(true);
+  return { status: 'ok', count: rows.length - 1, filename: '全レコード.xlsx', base64: Utilities.base64Encode(blob.getBytes()) };
 }
 
 /* 表記ゆれ正規化（検索・照合専用。保存データは元の表記のまま）:
