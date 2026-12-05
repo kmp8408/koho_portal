@@ -88,6 +88,15 @@
   .h2-check { font-size:13px; font-weight:normal; margin-left:14px; background:#f0fdf4; border:1px solid #86efac; border-radius:999px; padding:3px 10px; display:inline-block; vertical-align:middle; }
   .h2-check input { transform:scale(1.2); margin-right:4px; }
   .crit-table td input { width:70px; }
+  .card-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .card-head h2 { margin-bottom:10px; }
+  .edit-switch { display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:bold; color:#166534; background:#f0fdf4; border:1px solid #86efac; border-radius:999px; padding:5px 12px; cursor:pointer; margin:0; }
+  .edit-switch input { appearance:none; width:40px; height:22px; border-radius:999px; background:#cbd5e1; position:relative; cursor:pointer; transition:background .15s; margin:0; flex:none; }
+  .edit-switch input::after { content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; transition:left .15s; box-shadow:0 1px 2px rgba(0,0,0,.25); }
+  .edit-switch input:checked { background:#16a34a; }
+  .edit-switch input:checked::after { left:21px; }
+  .edit-switch input:disabled { opacity:.5; cursor:not-allowed; }
+  .csv-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; border-top:1px dashed #bbf7d0; padding-top:10px; }
 
   /* ---------- モーダル ---------- */
   .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:center; justify-content:center; z-index:50; }
@@ -347,31 +356,58 @@
 
   <!-- ================= 管理・設定 ================= -->
   <div id="mode-admin" class="hidden">
-    <p class="note" style="margin-bottom:10px">この画面は全員に表示されます。user 権限では閲覧のみ（数値や学校名の編集はできません）、kouhou 以上で編集できます。ログイン権限で自動的に切り替わります。</p>
+    <p class="note" style="margin-bottom:10px">この画面は全員に表示されます。user 権限では閲覧のみ（数値や学校名の編集はできません）。kouhou 以上でも、各カードの編集スイッチをオンにしたときだけ編集できます（初期状態はオフです）。</p>
     <div id="admin-body">
-      <section class="card">
-        <h2>判定基準（別シート「判定基準」を参照）</h2>
+      <section class="card" id="card-criteria">
+        <div class="card-head">
+          <h2>判定基準（別シート「判定基準」を参照）</h2>
+          <label class="edit-switch"><input type="checkbox" class="edit-toggle" id="edit-criteria" onchange="applyReadonly()"> 編集スイッチ</label>
+        </div>
         <div id="criteria-editor"></div>
         <div class="row" style="margin-top:10px">
           <button class="btn-sub" onclick="saveCriteria()">判定基準を保存して判定に反映</button>
           <button class="btn-sub" onclick="resetCriteria()">初期値に戻す</button>
         </div>
-        <p class="note">ここで変えた基準は「判定基準」シートに保存され、入力モードの判定にすぐ反映されます。</p>
+        <p class="note">ここで変えた基準は「判定基準」シートに保存され、入力モードの判定にすぐ反映されます。誤って触らないよう、編集するには右上の編集スイッチをオンにしてください（初期状態はオフです）。</p>
+        <div class="csv-row">
+          <button class="btn-sub" data-view-ok onclick="downloadCriteriaCsv()">CSVダウンロード</button>
+          <button class="btn-sub" onclick="document.getElementById('csv-criteria-file').click()">CSVアップロード</button>
+          <input type="file" id="csv-criteria-file" accept=".csv,text/csv" hidden>
+          <span class="note">CSVはシートと同じ「キー,値,ラベル」形式です。アップロードすると内容を確認のうえ、判定基準全体を置き換えて保存します（編集スイッチがオンのときだけ実行できます）。</span>
+        </div>
       </section>
-      <section class="card">
-        <h2>加点リスト（別シート「加点リスト」を参照）</h2>
+      <section class="card" id="card-katen">
+        <div class="card-head">
+          <h2>加点リスト（別シート「加点リスト」を参照）</h2>
+          <label class="edit-switch"><input type="checkbox" class="edit-toggle" id="edit-katen" onchange="applyReadonly()"> 編集スイッチ</label>
+        </div>
         <div class="ac-wrap" style="max-width:420px"><input type="text" id="katen-search" data-view-ok placeholder="学校名で検索（例：堺市立）"></div>
         <div id="katen-list" style="margin-top:10px;max-height:300px;overflow:auto"></div>
-        <p class="note">加点を変更して保存すると、「加点リスト」シートに保存され、入力モードの加点表示と実力テスト判定に反映されます。</p>
+        <p class="note">加点を変更して保存すると、「加点リスト」シートに保存され、入力モードの加点表示と実力テスト判定に反映されます。編集するには右上の編集スイッチをオンにしてください。</p>
+        <div class="csv-row">
+          <button class="btn-sub" data-view-ok onclick="downloadKatenCsv()">CSVダウンロード</button>
+          <button class="btn-sub" onclick="document.getElementById('csv-katen-file').click()">CSVアップロード</button>
+          <input type="file" id="csv-katen-file" accept=".csv,text/csv" hidden>
+          <span class="note">CSVは「学校名,加点」形式です。アップロードすると内容を確認のうえ、加点リスト全体を置き換えて保存します（編集スイッチがオンのときだけ実行できます）。</span>
+        </div>
       </section>
-      <section class="card">
-        <h2>学校リスト（新規登録の抽出・編集）</h2>
+      <section class="card" id="card-schools">
+        <div class="card-head">
+          <h2>学校リスト（新規登録の抽出・編集）</h2>
+          <label class="edit-switch"><input type="checkbox" class="edit-toggle" id="edit-schools" onchange="applyReadonly()"> 編集スイッチ</label>
+        </div>
         <div class="row">
           <div style="flex:2"><input type="text" id="school-search" data-view-ok placeholder="学校名で検索（漢字の表記ゆれでも検索できます）"></div>
           <div><select id="school-filter" data-view-ok><option value="all">すべて表示</option><option value="new">新規登録のみ</option></select></div>
         </div>
         <div id="school-list" style="margin-top:10px;max-height:320px;overflow:auto"></div>
-        <p class="note">「新規」はこのアプリで新規登録された学校です。学校名を直して保存すると、登録済みレコード・塾相談リストの学校名も一緒に直ります（間違って新規登録した場合の修正用）。</p>
+        <p class="note">「新規」はこのアプリで新規登録された学校です。学校名を直して保存すると、登録済みレコード・塾相談リストの学校名も一緒に直ります（間違って新規登録した場合の修正用）。編集するには右上の編集スイッチをオンにしてください。</p>
+        <div class="csv-row">
+          <button class="btn-sub" data-view-ok onclick="downloadSchoolsCsv()">CSVダウンロード</button>
+          <button class="btn-sub" onclick="document.getElementById('csv-schools-file').click()">CSVアップロード</button>
+          <input type="file" id="csv-schools-file" accept=".csv,text/csv" hidden>
+          <span class="note">CSVは「元の学校名,学校名,登録区分」形式です。「学校名」を書き換えると改名として扱い、記録・塾相談リスト・加点リストも追随します。「元の学校名」を空欄にした行は新しい学校として追加します。行を消しても学校は削除されません（誤削除防止）。編集スイッチがオンのときだけ実行できます。</span>
+        </div>
       </section>
       <section class="card">
         <h2>学校リスト / 塾相談リスト / 集計</h2>
@@ -393,7 +429,7 @@
     <button type="button" class="btn-sub" onclick="showScreen('portal')">🏠 ポータルへ戻る</button>
   </div>
   <section class="card">
-    <p class="note">編集できるのは「広報募集部権限」だけです。ユーザーID・氏名は表示のみで、パスワードは表示しません。空欄は一般ユーザー（user）扱いです。</p>
+    <p class="note">編集できるのは「広報募集部権限」だけです。ユーザーID・氏名は表示のみで、パスワードは表示しません。空欄の人はポータルにはログインできますが、事前相談くんは利用できません。</p>
     <div id="users-list" style="margin-top:10px"></div>
     <div class="row" style="margin-top:12px">
       <button type="button" class="btn btn-next" id="usersSaveBtn">権限を保存する</button>
@@ -1228,12 +1264,30 @@ async function renderAdmin(){
   renderCriteriaEditor(); renderKatenList(); renderSchoolList(); renderAdminStats(); renderAdminSummary();
   applyReadonly();
 }
-/* 閲覧モード: 編集権限がない（user）場合は、検索・絞り込み以外の入力欄と保存ボタンを無効化する */
+/* 編集ロック: 判定基準・加点リスト・学校リストは、kouhou以上 かつ 各カードの編集スイッチが
+   オンのときだけ編集できる。user は常に閲覧のみ。検索・絞り込みとCSVダウンロードは常時可。 */
+function sectionUnlocked(cardId){
+  const t = document.querySelector("#" + cardId + " .edit-toggle");
+  return adminCanEdit && !!t && t.checked;
+}
 function applyReadonly(){
-  const ro = !adminCanEdit;
-  document.querySelectorAll("#admin-body input, #admin-body textarea, #admin-body select, #admin-body button").forEach(el => {
-    el.disabled = ro && !el.hasAttribute("data-view-ok");
+  ["card-criteria", "card-katen", "card-schools"].forEach(cardId => {
+    const sec = document.getElementById(cardId);
+    if (!sec) return;
+    const toggle = sec.querySelector(".edit-toggle");
+    if (toggle) toggle.disabled = !adminCanEdit;
+    const unlocked = sectionUnlocked(cardId);
+    sec.querySelectorAll("input, textarea, select, button").forEach(el => {
+      if (el === toggle) return;
+      if (el.hasAttribute("data-view-ok")){ el.disabled = false; return; }
+      el.disabled = !unlocked;
+    });
   });
+}
+function guardUnlocked(cardId){
+  if (sectionUnlocked(cardId)) return true;
+  alert("編集スイッチがオフです。編集するには、そのカード右上の「編集スイッチ」をオンにしてください。");
+  return false;
 }
 function renderCriteriaEditor(){
   const num = (v, cls, i, f) => `<input type="number" class="${cls}" data-i="${i}" data-f="${f}" value="${v ?? ""}" style="width:64px">`;
@@ -1265,6 +1319,7 @@ function readCriteriaEditor(){
   document.querySelectorAll(".crit-tj-label").forEach(el => { CRIT.tokutaiJitsute[Number(el.dataset.i)].label = el.value; });
 }
 async function saveCriteria(){
+  if (!guardUnlocked("card-criteria")) return;
   readCriteriaEditor();
   try {
     const res = await callGas({ action: "saveCriteria", userId: sessionAuth.userId, criteria: CRIT });
@@ -1273,6 +1328,7 @@ async function saveCriteria(){
   } catch (err) { alert("通信エラー: " + err.message); }
 }
 function resetCriteria(){
+  if (!guardUnlocked("card-criteria")) return;
   showModal("判定基準を初期値に戻して保存します。いいですか？", async ok => {
     if (!ok) return;
     CRIT = JSON.parse(JSON.stringify(DEFAULT_CRITERIA));
@@ -1294,6 +1350,7 @@ function renderKatenList(){
   applyReadonly();
 }
 async function saveKatenRow(school){
+  if (!guardUnlocked("card-katen")) return;
   const el = [...document.querySelectorAll(".katen-edit")].find(e => e.dataset.school === school);
   if (!el) return;
   katenMap.set(school, Number(el.value));
@@ -1317,6 +1374,7 @@ function renderSchoolList(){
   applyReadonly();
 }
 async function renameSchool(oldName){
+  if (!guardUnlocked("card-schools")) return;
   const el = [...document.querySelectorAll(".school-edit")].find(e => e.dataset.old === oldName);
   if (!el) return;
   const newName = el.value.trim();
@@ -1371,6 +1429,188 @@ function renderAdminSummary(){
     `</table><p style="margin-top:8px">登録総数 ${sm.total}名</p>`;
   el.innerHTML = html;
 }
+
+/* ---------- CSVダウンロード／アップロード（判定基準・加点リスト・学校リスト） ---------- */
+function csvCell(v){
+  v = v == null ? "" : String(v);
+  return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+}
+function downloadCsv(filename, rows){
+  const text = "\uFEFF" + rows.map(r => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function parseCsv(text){
+  text = String(text || "").replace(/^\uFEFF/, "");
+  const rows = []; let row = [], cell = "", inQ = false;
+  for (let i = 0; i < text.length; i++){
+    const c = text[i];
+    if (inQ){
+      if (c === '"'){ if (text[i + 1] === '"'){ cell += '"'; i++; } else inQ = false; }
+      else cell += c;
+    } else if (c === '"') inQ = true;
+    else if (c === ","){ row.push(cell); cell = ""; }
+    else if (c === "\n"){ row.push(cell); cell = ""; rows.push(row); row = []; }
+    else if (c === "\r"){ /* CRLFの \r は無視 */ }
+    else cell += c;
+  }
+  row.push(cell); rows.push(row);
+  return rows.filter(r => r.some(v => String(v).trim() !== ""));
+}
+function readCsvFile(input, handler){
+  const file = input.files && input.files[0];
+  input.value = "";
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => { try { handler(parseCsv(reader.result)); } catch (err) { alert("CSVの読み込みに失敗しました: " + err.message); } };
+  reader.onerror = () => alert("CSVファイルを読み込めませんでした。");
+  reader.readAsText(file, "UTF-8");
+}
+/* 判定基準CSV: 「判定基準」シートと同じ キー,値,ラベル 形式 */
+function criteriaCsvRows(crit){
+  const rows = [["キー", "値", "ラベル"]];
+  crit.naishin.forEach((r, i) => {
+    rows.push(["naishin_" + i + "_five", r.five ?? "", ""], ["naishin_" + i + "_nine", r.nine ?? "", ""], ["naishin_" + i + "_math", r.mathMin ?? "", ""]);
+  });
+  crit.jitsute.forEach((v, i) => rows.push(["jitsute_" + i, v ?? "", ""]));
+  crit.tokutaiNaishin.forEach((r, i) => { rows.push(["tokutai_naishin_" + i + "_five", r.five ?? "", ""], ["tokutai_naishin_" + i + "_label", "", r.label || ""]); });
+  crit.tokutaiJitsute.forEach((r, i) => { rows.push(["tokutai_jitsute_" + i + "_raw", r.raw ?? "", ""], ["tokutai_jitsute_" + i + "_label", "", r.label || ""]); });
+  return rows;
+}
+function downloadCriteriaCsv(){ readCriteriaEditorSafe(); downloadCsv("判定基準.csv", criteriaCsvRows(CRIT)); }
+function readCriteriaEditorSafe(){ if (sectionUnlocked("card-criteria")) readCriteriaEditor(); }
+function uploadCriteriaCsv(rows){
+  if (!guardUnlocked("card-criteria")) return;
+  const kv = {};
+  rows.forEach(r => { const k = String(r[0] || "").trim(); if (k && k !== "キー") kv[k] = { value: r[1], label: r[2] }; });
+  const crit = JSON.parse(JSON.stringify(CRIT));
+  const errors = []; let applied = 0;
+  const numVal = k => {
+    const e = kv[k]; if (!e) return undefined;
+    const v = String(e.value ?? "").trim();
+    if (v === "") return null;
+    const n = Number(v);
+    if (Number.isNaN(n)){ errors.push(k + " の値「" + v + "」が数値ではありません"); return undefined; }
+    return n;
+  };
+  for (let i = 0; i < 6; i++){
+    const five = numVal("naishin_" + i + "_five"), nine = numVal("naishin_" + i + "_nine"), math = numVal("naishin_" + i + "_math");
+    if (five !== undefined || nine !== undefined || math !== undefined){
+      crit.naishin[i] = { five: five === undefined ? crit.naishin[i].five : five,
+        nine: nine === undefined ? crit.naishin[i].nine : nine, mathMin: math === undefined ? crit.naishin[i].mathMin : math };
+      applied++;
+    }
+    const jt = numVal("jitsute_" + i);
+    if (jt !== undefined){ crit.jitsute[i] = jt; applied++; }
+  }
+  [0, 1].forEach(i => {
+    const f = numVal("tokutai_naishin_" + i + "_five");
+    if (f !== undefined || kv["tokutai_naishin_" + i + "_label"]){
+      crit.tokutaiNaishin[i] = crit.tokutaiNaishin[i] || { five: null, label: "" };
+      if (f !== undefined) crit.tokutaiNaishin[i].five = f;
+      const le = kv["tokutai_naishin_" + i + "_label"];
+      if (le) crit.tokutaiNaishin[i].label = String(le.label || le.value || "");
+      applied++;
+    }
+    const rw = numVal("tokutai_jitsute_" + i + "_raw");
+    if (rw !== undefined || kv["tokutai_jitsute_" + i + "_label"]){
+      crit.tokutaiJitsute[i] = crit.tokutaiJitsute[i] || { raw: null, label: "" };
+      if (rw !== undefined) crit.tokutaiJitsute[i].raw = rw;
+      const le = kv["tokutai_jitsute_" + i + "_label"];
+      if (le) crit.tokutaiJitsute[i].label = String(le.label || le.value || "");
+      applied++;
+    }
+  });
+  crit.tokutaiNaishin = crit.tokutaiNaishin.filter(Boolean);
+  crit.tokutaiJitsute = crit.tokutaiJitsute.filter(Boolean);
+  if (errors.length){ alert("CSVにエラーがあります。保存しませんでした。\n" + errors.slice(0, 10).join("\n")); return; }
+  if (!applied){ alert("CSVに判定基準のキーが見つかりませんでした。「判定基準.csv」をダウンロードして、その形式のまま編集してください。"); return; }
+  showModal("CSVの内容で判定基準を置き換えて保存します。いいですか？", async ok => {
+    if (!ok) return;
+    try {
+      const res = await callGas({ action: "saveCriteria", userId: sessionAuth.userId, criteria: crit });
+      if (res.status !== "ok"){ alert(res.message || "判定基準の保存に失敗しました。"); return; }
+      CRIT = crit; renderCriteriaEditor(); applyReadonly(); recalc();
+      alert("判定基準をCSVの内容で保存しました。入力モードの判定に反映されています。");
+    } catch (err) { alert("通信エラー: " + err.message); }
+  });
+}
+/* 加点リストCSV: 学校名,加点（アップロードで全体を置き換える） */
+function downloadKatenCsv(){ downloadCsv("加点リスト.csv", [["学校名", "加点"]].concat([...katenMap.entries()])); }
+function uploadKatenCsv(rows){
+  if (!guardUnlocked("card-katen")) return;
+  const list = []; const seen = new Set(); const errors = [];
+  rows.forEach((r, idx) => {
+    const name = String(r[0] || "").trim();
+    if (!name || (idx === 0 && (name === "学校名" || name === "中学校"))) return;
+    if (seen.has(name)){ errors.push((idx + 1) + "行目: 学校名「" + name + "」が重複しています"); return; }
+    seen.add(name);
+    const v = String(r[1] ?? "").trim();
+    const n = Number(v);
+    if (v === "" || Number.isNaN(n)){ errors.push((idx + 1) + "行目: 「" + name + "」の加点が数値ではありません"); return; }
+    list.push([name, n]);
+  });
+  if (errors.length){ alert("CSVにエラーがあります。保存しませんでした。\n" + errors.slice(0, 10).join("\n")); return; }
+  if (!list.length){ alert("CSVに学校が1件もありませんでした。"); return; }
+  showModal(`CSVの内容（${list.length}校）で加点リスト全体を置き換えて保存します。CSVに無い学校は加点リストから消えます。いいですか？`, async ok => {
+    if (!ok) return;
+    try {
+      const res = await callGas({ action: "saveKatenList", userId: sessionAuth.userId, katenList: list });
+      if (res.status !== "ok"){ alert(res.message || "加点リストの保存に失敗しました。"); return; }
+      katenMap = new Map(list); renderKatenList(); onSchoolSet();
+      alert("加点リストをCSVの内容で保存しました。");
+    } catch (err) { alert("通信エラー: " + err.message); }
+  });
+}
+/* 学校リストCSV: 元の学校名,学校名,登録区分（改名と追加の一括編集。削除はしない） */
+function downloadSchoolsCsv(){
+  downloadCsv("学校リスト.csv", [["元の学校名", "学校名", "登録区分"]].concat(schoolObjects.map(o => [o.name, o.name, o.isNew ? "新規" : "既存"])));
+}
+function uploadSchoolsCsv(rows){
+  if (!guardUnlocked("card-schools")) return;
+  const existing = new Map(schoolObjects.map(o => [o.name, o]));
+  const ops = []; const errors = []; const newNames = new Set();
+  rows.forEach((r, idx) => {
+    const oldName = String(r[0] || "").trim(), newName = String(r[1] || "").trim();
+    if (!oldName && !newName) return;
+    if (idx === 0 && oldName === "元の学校名") return;
+    if (!newName){ errors.push((idx + 1) + "行目: 学校名が空です"); return; }
+    if (oldName && !existing.has(oldName)){ errors.push((idx + 1) + "行目: 元の学校名「" + oldName + "」が学校リストにありません"); return; }
+    if (oldName === newName) return;
+    if (newNames.has(newName)){ errors.push((idx + 1) + "行目: 学校名「" + newName + "」がCSV内で重複しています"); return; }
+    newNames.add(newName);
+    if (existing.has(newName) && newName !== oldName){ errors.push((idx + 1) + "行目: 学校名「" + newName + "」は既に学校リストにあります"); return; }
+    const similar = schoolObjects.find(o => o.name !== oldName && normalizeText(o.name) === normalizeText(newName));
+    if (similar){ errors.push((idx + 1) + "行目: 「" + newName + "」は表記ゆれで「" + similar.name + "」と一致します。個別の編集で確認してください"); return; }
+    ops.push({ oldName, name: newName });
+  });
+  if (errors.length){ alert("CSVにエラーがあります。保存しませんでした。\n" + errors.slice(0, 10).join("\n")); return; }
+  const renames = ops.filter(o => o.oldName), adds = ops.filter(o => !o.oldName);
+  if (!ops.length){ alert("変更はありませんでした（学校名の書き換え、または元の学校名を空欄にした追加行がありません）。"); return; }
+  showModal(`学校リストを一括編集します。改名 ${renames.length}件・追加 ${adds.length}件です。改名すると登録済みレコード・塾相談リスト・加点リストの学校名も追随します。いいですか？`, async ok => {
+    if (!ok) return;
+    try {
+      const res = await callGas({ action: "saveSchoolsBulk", userId: sessionAuth.userId, rows: ops });
+      if (res.status !== "ok"){ alert(res.message || "学校リストの保存に失敗しました。"); return; }
+      renames.forEach(o => {
+        SCHOOLS = SCHOOLS.map(s => s === o.oldName ? o.name : s);
+        schoolObjects = schoolObjects.map(x => x.name === o.oldName ? { ...x, name: o.name } : x);
+        pending.forEach(r => { if (r.school === o.oldName) r.school = o.name; });
+        JUKU.forEach(j => { if (j.school === o.oldName) j.school = o.name; });
+        if (katenMap.has(o.oldName)){ katenMap.set(o.name, katenMap.get(o.oldName)); katenMap.delete(o.oldName); }
+        if ($("school").value.trim() === o.oldName) $("school").value = o.name;
+      });
+      adds.forEach(o => { SCHOOLS.push(o.name); schoolObjects.push({ name: o.name, isNew: false }); });
+      renderSchoolList(); renderAdminStats(); renderKatenList();
+      alert(`学校リストを保存しました（改名 ${res.renamed ?? renames.length}件・追加 ${res.added ?? adds.length}件、登録済みレコード ${res.fixedRecords ?? 0}件が追随しました）。`);
+    } catch (err) { alert("通信エラー: " + err.message); }
+  });
+}
+$("csv-criteria-file").addEventListener("change", e => readCsvFile(e.target, uploadCriteriaCsv));
+$("csv-katen-file").addEventListener("change", e => readCsvFile(e.target, uploadKatenCsv));
+$("csv-schools-file").addEventListener("change", e => readCsvFile(e.target, uploadSchoolsCsv));
 
 /* ---------- 初期化 ---------- */
 recalc(); renderPending();

@@ -46,7 +46,7 @@ function doPost(e) {
   const body = JSON.parse(e.postData.contents);
   const fn = { login, changePassword, getUsers, saveUsers,
     getMasterData, registerRecords, getRecordsBySchool, updateRecord, addSchool,
-    getSettings, saveCriteria, saveKatenList, getJukuList, getSummary, getSchools, renameSchool }[body.action];
+    getSettings, saveCriteria, saveKatenList, getJukuList, getSummary, getSchools, renameSchool, saveSchoolsBulk }[body.action];
   if (!fn) return out({ status: 'error', message: 'unknown action' });
   try { return out(fn(body)); }
   catch (err) { return out({ status: 'error', message: String(err) }); }
@@ -311,36 +311,88 @@ function addSchool({ userId, name, force }) {
   } finally { lock.releaseLock(); }
 }
 
-/* 学校名の訂正（kouhou/admin）: 学校リストを直し、記録JSON・塾相談listの学校名も追随させる */
+/* 学校名の付け替え本体（ロック取得済みの前提）: 学校リスト・記録JSON・塾相談list・加点リストを追随させる */
+function doRenameSchool_(ss, oldName, newName) {
+  const sh = sheetOr(ss, ['学校リスト', '中学list']);
+  if (!sh) throw new Error('学校リストがありません');
+  const vals = sh.getDataRange().getValues();
+  const idx = vals.findIndex(r => r[0] === oldName);
+  if (idx < 0) throw new Error('対象の学校がありません: ' + oldName);
+  if (vals.some(r => r[0] === newName)) throw new Error('その学校名は既にあります: ' + newName);
+  sh.getRange(idx + 1, 1).setValue(newName);
+  const rec = ss.getSheetByName('記録');
+  const rvals = rec.getDataRange().getValues();
+  let fixed = 0;
+  for (let i = 1; i < rvals.length; i++) {
+    try {
+      const d = JSON.parse(rvals[i][3] || '{}');
+      if (d.school === oldName) { d.school = newName; rec.getRange(i + 1, 4).setValue(JSON.stringify(d)); fixed++; }
+    } catch (e) { /* 壊れた行は触らない */ }
+  }
+  const juku = ss.getSheetByName('塾相談list');
+  const jvals = juku.getDataRange().getValues();
+  for (let i = 1; i < jvals.length; i++) {
+    if (jvals[i][21] === oldName) juku.getRange(i + 1, 22).setValue(newName);
+  }
+  const katenSh = sheetOr(ss, ['加点リスト', '加点対象校']);
+  if (katenSh) {
+    const kvals = katenSh.getDataRange().getValues();
+    for (let i = 1; i < kvals.length; i++) {
+      if (kvals[i][0] === oldName) katenSh.getRange(i + 1, 1).setValue(newName);
+    }
+  }
+  return fixed;
+}
+
+/* 学校名の訂正（kouhou/admin）: 学校リストを直し、記録JSON・塾相談list・加点リストの学校名も追随させる */
 function renameSchool({ userId, oldName, newName }) {
   if (!isKouhouOrAdmin(userId)) return { status: 'error', message: '権限がありません' };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const ss = dataSS();
-    const sh = sheetOr(ss, ['学校リスト', '中学list']);
-    if (!sh) return { status: 'error', message: '学校リストがありません' };
-    const vals = sh.getDataRange().getValues();
-    const idx = vals.findIndex(r => r[0] === oldName);
-    if (idx < 0) return { status: 'error', message: '対象の学校がありません' };
-    if (vals.some(r => r[0] === newName)) return { status: 'error', message: 'その学校名は既にあります' };
-    sh.getRange(idx + 1, 1).setValue(newName);
-    const rec = ss.getSheetByName('記録');
-    const rvals = rec.getDataRange().getValues();
-    let fixed = 0;
-    for (let i = 1; i < rvals.length; i++) {
-      try {
-        const d = JSON.parse(rvals[i][3] || '{}');
-        if (d.school === oldName) { d.school = newName; rec.getRange(i + 1, 4).setValue(JSON.stringify(d)); fixed++; }
-      } catch (e) { /* 壊れた行は触らない */ }
-    }
-    const juku = ss.getSheetByName('塾相談list');
-    const jvals = juku.getDataRange().getValues();
-    for (let i = 1; i < jvals.length; i++) {
-      if (jvals[i][21] === oldName) juku.getRange(i + 1, 22).setValue(newName);
-    }
+    const fixed = doRenameSchool_(ss, oldName, newName);
     ss.getSheetByName('記録バックアップ').appendRow(['学校名訂正', new Date(), userId, oldName + ' -> ' + newName]);
     SpreadsheetApp.flush();
     return { status: 'ok', fixedRecords: fixed };
+  } catch (err) { return { status: 'error', message: String(err && err.message || err) }; }
+  finally { lock.releaseLock(); }
+}
+
+/* 学校リストの一括編集（kouhou/admin）: CSVアップロード用。
+   rows = [{oldName, name}]。oldName があれば改名（記録・塾相談list・加点リストも追随）、
+   oldName が空なら学校を追加する。削除はしない（誤削除防止）。全体を検証してから適用する。 */
+function saveSchoolsBulk({ userId, rows }) {
+  if (!isKouhouOrAdmin(userId)) return { status: 'error', message: '権限がありません' };
+  if (!Array.isArray(rows) || !rows.length) return { status: 'error', message: '変更がありません' };
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const ss = dataSS();
+    const sh = sheetOr(ss, ['学校リスト', '中学list']);
+    if (!sh) return { status: 'error', message: '学校リストがありません' };
+    const names = new Set(sh.getDataRange().getValues().slice(1).map(r => r[0]).filter(String));
+    // 先に全体を検証する（途中で失敗して中途半端に保存されるのを防ぐ）
+    const seenNew = new Set();
+    for (const row of rows) {
+      const oldName = String(row.oldName || ''), name = String(row.name || '').trim();
+      if (!name) return { status: 'error', message: '学校名が空の行があります' };
+      if (seenNew.has(name)) return { status: 'error', message: '学校名が重複しています: ' + name };
+      seenNew.add(name);
+      if (oldName) {
+        if (!names.has(oldName)) return { status: 'error', message: '対象の学校がありません: ' + oldName };
+        if (name !== oldName && names.has(name)) return { status: 'error', message: 'その学校名は既にあります: ' + name };
+      } else if (names.has(name)) return { status: 'error', message: 'その学校名は既にあります: ' + name };
+      if (oldName && name !== oldName) { names.delete(oldName); names.add(name); }
+      else if (!oldName) names.add(name);
+    }
+    let renamed = 0, added = 0, fixedRecords = 0;
+    for (const row of rows) {
+      const oldName = String(row.oldName || ''), name = String(row.name || '').trim();
+      if (oldName && name !== oldName) { fixedRecords += doRenameSchool_(ss, oldName, name); renamed++; }
+      else if (!oldName) { sh.appendRow([name, '', '', '', '', '']); added++; }
+    }
+    ss.getSheetByName('記録バックアップ').appendRow(['学校リスト一括編集', new Date(), userId, '改名' + renamed + '件・追加' + added + '件']);
+    SpreadsheetApp.flush();
+    return { status: 'ok', renamed, added, fixedRecords };
   } finally { lock.releaseLock(); }
 }
 
