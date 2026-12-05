@@ -1,5 +1,5 @@
 /******************************************************
-* 広報募集部ポータルくん v1.4.2 GAS（骨子）
+* 広報募集部ポータルくん v1.5.0 GAS（骨子）
 * - 認証: 共通ユーザーマスター（G列=広報募集部権限）
 *   権限は admin / kouhou / user / 空欄。「空欄」と「user」は別物（2026-12-05 KMP確認）:
 *   ポータルへのログインはマスター登録者全員ができるが、事前相談くんを使えるのは
@@ -70,10 +70,23 @@ function nameOf(userId) {
   return i >= 0 ? rows[i][2] : '';
 }
 
+/* アクセスログ: データ用スプレッドシートの「アクセスログ」タブに日時・ID・氏名・ステータスを残す */
+function logAccess_(userId, teacherName, status) {
+  try {
+    const ss = dataSS();
+    let sh = ss.getSheetByName('アクセスログ');
+    if (!sh) { sh = ss.insertSheet('アクセスログ'); sh.appendRow(['日時', 'ユーザーID', '氏名', 'ステータス']); }
+    sh.appendRow([new Date(), userId, teacherName || '', status]);
+  } catch (e) { /* ログ記録の失敗でログイン自体は止めない */ }
+}
 function login({ userId, password }) {
   const rows = masterRows(); const i = findUser(rows, userId);
-  if (i < 0 || rows[i][1] !== password) return { status: 'error', message: 'IDまたはパスワードが違います' };
+  if (i < 0 || rows[i][1] !== password) {
+    logAccess_(userId, i >= 0 ? rows[i][2] : '', 'ログイン失敗');
+    return { status: 'error', message: 'IDまたはパスワードが違います' };
+  }
   const role = rows[i][6] || ''; // G列。空欄はポータルのログインのみ可
+  logAccess_(userId, rows[i][2], 'ログイン成功' + (role ? ' (' + role + ')' : ''));
   let portalLinks = [];
   try { portalLinks = readPortalLinks_(dataSS()); } catch (e) { /* リンクが読めなくてもログインは通す */ }
   return { status: 'ok', teacherName: rows[i][2], role, portalLinks,
@@ -586,9 +599,11 @@ function setupSettingsSheets() {
     const old = ss.getSheetByName('加点対象校');
     if (old) old.getDataRange().getValues().slice(1).forEach(r => { if (r[0]) sh.appendRow([r[0], r[1]]); });
   }
-  ['学校リスト', '塾相談list', '記録', '記録バックアップ', 'カウンタ', '登録バッチ'].forEach(n => {
+  ['学校リスト', '塾相談list', '記録', '記録バックアップ', 'カウンタ', '登録バッチ', 'アクセスログ'].forEach(n => {
     if (!ss.getSheetByName(n)) ss.insertSheet(n);
   });
+  const accessSh = ss.getSheetByName('アクセスログ');
+  if (accessSh.getLastRow() === 0) accessSh.appendRow(['日時', 'ユーザーID', '氏名', 'ステータス']);
   const batchSh = ss.getSheetByName('登録バッチ');
   if (batchSh.getLastRow() === 0) batchSh.appendRow(['バッチID', '登録日時', '登録者', '開始連番', '終了連番', '件数']);
   ['記録', '記録バックアップ'].forEach(n => {
