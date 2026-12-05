@@ -156,7 +156,7 @@
             中学校との事前相談を入力し、特進／エグゼ／関学の判定と最終決定をその場で伝え、伝えた内容を記録します。
           </div>
         </div>
-        <span class="tile-badge">全員利用可</span>
+        <span class="tile-badge">広報権限（user／kouhou／admin）がある方のみ</span>
       </div>
       <div id="tileUsers" class="portal-tile hidden">
         <div>
@@ -484,9 +484,14 @@ $("headerBrandTitle").addEventListener("click", () => { if (sessionAuth.userId) 
 
 function setupPortalAfterLogin(){
   $("displayTeacherName").textContent = sessionAuth.teacherName || sessionAuth.userId;
-  const roleLabel = { admin: "管理者", kouhou: "広報担当", user: "一般" }[sessionAuth.role] || sessionAuth.role;
+  const roleLabel = { admin: "管理者", kouhou: "広報担当", user: "一般" }[sessionAuth.role] || "広報権限なし";
   $("roleBadge").textContent = roleLabel;
   $("roleBadge").classList.remove("hidden");
+  // 事前相談くんは広報権限（user/kouhou/admin）がある人だけ。空欄の人にはタイルを出さない
+  const canJizen = sessionAuth.permissions && sessionAuth.permissions.canUseJizen != null
+    ? sessionAuth.permissions.canUseJizen
+    : ["user", "kouhou", "admin"].includes(sessionAuth.role);
+  $("tileJizen").classList.toggle("hidden", !canJizen);
   $("tileUsers").classList.toggle("hidden", !(sessionAuth.permissions && sessionAuth.permissions.canEditUsers));
   showScreen("portal");
 }
@@ -508,7 +513,7 @@ async function executeLogin(){
   try {
     const res = await callGas({ action: "login", userId, password });
     if (res.status === "ok"){
-      sessionAuth = { userId, teacherName: res.teacherName || "", role: res.role || "user", permissions: res.permissions || {} };
+      sessionAuth = { userId, teacherName: res.teacherName || "", role: res.role || "", permissions: res.permissions || {} };
       saveSession();
       $("loginStatus").textContent = "";
       $("passwordInput").value = "";
@@ -539,7 +544,13 @@ $("logoutBtn").addEventListener("click", () => {
 });
 
 /* ---------- ポータル：タイル ---------- */
-$("tileJizen").addEventListener("click", () => showScreen("jizen"));
+$("tileJizen").addEventListener("click", () => {
+  const canJizen = sessionAuth.permissions && sessionAuth.permissions.canUseJizen != null
+    ? sessionAuth.permissions.canUseJizen
+    : ["user", "kouhou", "admin"].includes(sessionAuth.role);
+  if (!canJizen){ alert("事前相談くんの利用権限がありません（広報募集部権限が user／kouhou／admin の方のみ利用できます）。"); return; }
+  showScreen("jizen");
+});
 $("tileUsers").addEventListener("click", () => { if (sessionAuth.permissions && sessionAuth.permissions.canEditUsers) showScreen("users"); });
 $("tilePassword").addEventListener("click", openPasswordModal);
 
@@ -597,8 +608,8 @@ async function openUsers(){
 }
 function renderUsers(){
   const roleOptions = cur => [
-    ["", "（空欄＝一般ユーザー）"],
-    ["user", "user（一般）"],
+    ["", "（空欄＝事前相談くん利用不可）"],
+    ["user", "user（一般・事前相談くん利用可）"],
     ["kouhou", "kouhou（広報担当）"],
     ["admin", "admin（管理者）"]
   ].map(([v, label]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${label}</option>`).join("");
@@ -695,7 +706,7 @@ async function openJizen(){
   if (masterLoaded) return;
   $("jizen-status").textContent = "マスターデータを読み込んでいます...";
   try {
-    const res = await callGas({ action: "getMasterData" });
+    const res = await callGas({ action: "getMasterData", userId: sessionAuth.userId });
     if (res.status !== "ok"){ $("jizen-status").textContent = ""; alert(res.message || "マスターデータを取得できませんでした。"); return; }
     SCHOOLS = res.schools || [];
     JUKU = res.juku || [];
@@ -770,7 +781,7 @@ $("school").addEventListener("change", () => {
    進める場合は force:true で再送する。 */
 async function registerNewSchool(name, force){
   try {
-    const res = await callGas({ action: "addSchool", name, force: !!force });
+    const res = await callGas({ action: "addSchool", userId: sessionAuth.userId, name, force: !!force });
     if (res.status === "similar"){
       showModal(`似た学校名「${dispSchool(res.similar)}」が既に登録されています。それでも「${dispSchool(name)}」を新規登録しますか？（いいえ＝「${dispSchool(res.similar)}」を使います）`, ok => {
         if (ok) registerNewSchool(name, true);
@@ -1083,7 +1094,7 @@ async function loadConfirmList(school){
   $("confirm-detail-card").classList.add("hidden");
   confirmTarget = null;
   try {
-    const res = await callGas({ action: "getRecordsBySchool", school });
+    const res = await callGas({ action: "getRecordsBySchool", userId: sessionAuth.userId, school });
     if (res.status !== "ok"){ $("confirm-list").innerHTML = "<p>レコードを取得できませんでした。</p>"; return; }
     confirmRecords = res.records || [];
     renderConfirmList(school);
@@ -1094,9 +1105,9 @@ async function loadConfirmList(school){
 function renderConfirmList(school){
   const el = $("confirm-list");
   if (!confirmRecords.length){ el.innerHTML = "<p>この学校の登録レコードはありません。</p>"; return; }
-  el.innerHTML = `<table class="list-table"><tr><th>連番</th><th>氏名</th><th>性別</th><th>区分</th><th>関学</th><th>エグゼ</th><th>特進</th><th>登録日時</th><th></th></tr>` +
+  el.innerHTML = `<table class="list-table"><tr><th>連番</th><th>氏名</th><th>性別</th><th>区分</th><th>関学</th><th>エグゼ</th><th>特進</th><th>登録日時</th><th>記録者</th><th></th></tr>` +
     confirmRecords.map((x, i) => { const r = x.data || {};
-      return `<tr><td>${x.seq}</td><td>${esc(r.name)}</td><td>${esc(r.sex)}</td><td>${esc(r.shibo)}</td><td>${esc(r.final ? r.final.kangaku : "")}</td><td>${esc(r.final ? r.final.exe : "")}</td><td>${esc(r.final ? r.final.tokushin : "")}</td><td>${esc(fmtDate(x.registeredAt))}</td><td><button class="btn-sub cf-open-btn" data-i="${i}">詳細・訂正</button></td></tr>`;
+      return `<tr><td>${x.seq}</td><td>${esc(r.name)}</td><td>${esc(r.sex)}</td><td>${esc(r.shibo)}</td><td>${esc(r.final ? r.final.kangaku : "")}</td><td>${esc(r.final ? r.final.exe : "")}</td><td>${esc(r.final ? r.final.tokushin : "")}</td><td>${esc(fmtDate(x.registeredAt))}</td><td>${esc(r.registeredByName || x.userId || "")}</td><td><button class="btn-sub cf-open-btn" data-i="${i}">詳細・訂正</button></td></tr>`;
     }).join("") + "</table>";
   el.querySelectorAll(".cf-open-btn").forEach(b => b.addEventListener("click", () => openConfirm(Number(b.dataset.i))));
 }
@@ -1108,6 +1119,7 @@ function openConfirm(idx){
   $("confirm-detail-card").classList.remove("hidden");
   $("confirm-student-name").textContent = `${r.name}（${dispSchool(r.school)}）`;
   $("confirm-detail").innerHTML = `
+    <p style="margin:0 0 8px">記録者：${esc(r.registeredByName || confirmRecords[idx].userId || "―")}（登録日時：${esc(r.registeredAt || fmtDate(confirmRecords[idx].registeredAt))}）${r.updatedByName ? `　最終訂正：${esc(r.updatedByName)}（${esc(r.updatedAt || "")}）` : ""}</p>
     <div class="row">
       <div><label>氏名</label><input type="text" id="cf-name" value="${esc(r.name)}"></div>
       <div><label>性別</label><select id="cf-sex"><option ${r.sex==="男"?"selected":""}>男</option><option ${r.sex==="女"?"selected":""}>女</option></select></div>
@@ -1177,7 +1189,7 @@ async function saveConfirm(){
   const jj = judgeJitsute(r.jitsute.map(x => x ? { diff: x.diff, raw: x.raw } : { diff: null, raw: null }));
   r.judgeJitsute = jj.res; r.tokutaiJitsute = jj.tokutai;
   try {
-    const res = await callGas({ action: "updateRecord", seq: rec.seq, data: r });
+    const res = await callGas({ action: "updateRecord", userId: sessionAuth.userId, seq: rec.seq, data: r });
     if (res.status !== "ok"){ alert(res.message || "保存に失敗しました。"); return; }
     alert("保存しました。実力テスト判定を再計算しました。");
     const school = r.school, idx = confirmTarget;

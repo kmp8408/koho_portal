@@ -1,7 +1,9 @@
 /******************************************************
 * 広報募集部ポータルくん v1.0.0 GAS（骨子）
 * - 認証: 共通ユーザーマスター（G列=広報募集部権限）
-*   権限は admin / kouhou / user（空欄は user 扱い）
+*   権限は admin / kouhou / user / 空欄。「空欄」と「user」は別物（2026-12-05 KMP確認）:
+*   ポータルへのログインはマスター登録者全員ができるが、事前相談くんを使えるのは
+*   G列が user / kouhou / admin の人だけ。空欄の人は事前相談くんにアクセスできない。
 *   - admin : すべて可（ユーザー編集含む）
 *   - kouhou: 塾相談リスト・加点リスト・判定基準・学校リスト・集計 の参照/編集可
 *   - user  : 事前相談の入力・確認に加え、管理・設定の「閲覧のみ」可
@@ -59,16 +61,22 @@ function findUser(rows, userId) { return rows.findIndex(r => r[0] === userId); }
 function roleOf(userId) {
   const rows = masterRows(); const i = findUser(rows, userId);
   if (i < 0) return null;
-  return rows[i][6] || 'user'; // G列（広報募集部権限）、空欄は user
+  return rows[i][6] || ''; // G列（広報募集部権限）。空欄は空欄のまま（userとは別）
 }
 function isKouhouOrAdmin(userId) { const r = roleOf(userId); return r === 'admin' || r === 'kouhou'; }
+function hasJizenAccess(userId) { const r = roleOf(userId); return r === 'user' || r === 'kouhou' || r === 'admin'; }
+function nameOf(userId) {
+  const rows = masterRows(); const i = findUser(rows, userId);
+  return i >= 0 ? rows[i][2] : '';
+}
 
 function login({ userId, password }) {
   const rows = masterRows(); const i = findUser(rows, userId);
   if (i < 0 || rows[i][1] !== password) return { status: 'error', message: 'IDまたはパスワードが違います' };
-  const role = rows[i][6] || 'user'; // G列
+  const role = rows[i][6] || ''; // G列。空欄はポータルのログインのみ可
   return { status: 'ok', teacherName: rows[i][2], role,
-    permissions: { koho: role, canEditUsers: role === 'admin', canManageSettings: role === 'admin' || role === 'kouhou' } };
+    permissions: { koho: role, canUseJizen: role === 'user' || role === 'kouhou' || role === 'admin',
+      canEditUsers: role === 'admin', canManageSettings: role === 'admin' || role === 'kouhou' } };
 }
 function changePassword({ userId, newPassword }) {
   const ss = SpreadsheetApp.openById(MASTER_ID);
@@ -145,7 +153,8 @@ function readJuku(ss) {
       note: r[39], id: r[40], marks: [42, 43, 44, 45, 46, 47].map(c => !!r[c - 1]), biko: r[47], hope: r[48] }));
 }
 
-function getMasterData() {
+function getMasterData({ userId }) {
+  if (!hasJizenAccess(userId)) return { status: 'error', message: '事前相談くんの利用権限がありません' };
   const ss = dataSS();
   const schoolSh = sheetOr(ss, ['学校リスト', '中学list']);
   const schools = schoolSh ? schoolSh.getDataRange().getValues().slice(1).map(r => r[0]).filter(String) : [];
@@ -155,7 +164,7 @@ function getMasterData() {
 
 /* ---------- kouhou / admin 用: 設定の参照・編集と集計 ---------- */
 function getSettings({ userId }) {
-  if (!roleOf(userId)) return { status: 'error', message: 'ログインが必要です' }; // 閲覧は全ロール可
+  if (!hasJizenAccess(userId)) return { status: 'error', message: '事前相談くんの利用権限がありません' }; // 閲覧は user/kouhou/admin 可
   const ss = dataSS();
   const { list } = readKaten(ss);
   return { status: 'ok', canEdit: isKouhouOrAdmin(userId), criteria: readCriteria(ss), katenList: list, schools: getSchoolObjects(ss), jukuCount: readJuku(ss).length };
@@ -187,7 +196,7 @@ function getJukuList({ userId }) {
   return { status: 'ok', juku: readJuku(dataSS()) };
 }
 function getSummary({ userId }) {
-  if (!roleOf(userId)) return { status: 'error', message: 'ログインが必要です' }; // 集計の閲覧は全ロール可
+  if (!hasJizenAccess(userId)) return { status: 'error', message: '事前相談くんの利用権限がありません' }; // 集計の閲覧は user/kouhou/admin 可
   const sh = dataSS().getSheetByName('記録');
   const recs = sh.getDataRange().getValues().slice(1)
     .map(r => { try { return JSON.parse(r[3] || '{}'); } catch (e) { return {}; } });
@@ -215,6 +224,7 @@ function getSummary({ userId }) {
 /* 登録：複数ブース同時利用でも競合しないよう、採番〜追記をロック内で一括処理する。
    1回の「この学校は終了」で、その学校の全生徒を1ロックで登録する。 */
 function registerRecords({ userId, records }) {
+  if (!hasJizenAccess(userId)) return { status: 'error', message: '事前相談くんの利用権限がありません' };
   const lock = LockService.getScriptLock();
   lock.waitLock(30000); // 最大30秒待って直列化
   try {
@@ -224,7 +234,12 @@ function registerRecords({ userId, records }) {
     const counter = ss.getSheetByName('カウンタ');
     let seq = Number(counter.getRange('A1').getValue() || 0);
     const now = new Date();
-    const rows = records.map(rec => { seq++; return [seq, now, userId, JSON.stringify(rec)]; });
+    const recorderName = nameOf(userId);
+    // 誰が記録したかをレコード（JSON）の中にも入れる（シートの登録者列にも userId が入る）
+    const rows = records.map(rec => { seq++;
+      const withRecorder = Object.assign({}, rec, { registeredBy: userId, registeredByName: recorderName,
+        registeredAt: Utilities.formatDate(now, 'Asia/Tokyo', 'yyyy/MM/dd HH:mm:ss') });
+      return [seq, now, userId, JSON.stringify(withRecorder)]; });
     if (rows.length) {
       main.getRange(main.getLastRow() + 1, 1, rows.length, 4).setValues(rows);
       backup.getRange(backup.getLastRow() + 1, 1, rows.length, 4).setValues(rows); // 二重保存
@@ -235,7 +250,8 @@ function registerRecords({ userId, records }) {
   } finally { lock.releaseLock(); }
 }
 
-function getRecordsBySchool({ school }) {
+function getRecordsBySchool({ userId, school }) {
+  if (!hasJizenAccess(userId)) return { status: 'error', message: '事前相談くんの利用権限がありません' };
   const sh = dataSS().getSheetByName('記録');
   return { status: 'ok', records: sh.getDataRange().getValues().slice(1)
     .map(r => ({ seq: r[0], registeredAt: r[1], userId: r[2], data: JSON.parse(r[3] || '{}') }))
@@ -243,13 +259,17 @@ function getRecordsBySchool({ school }) {
 }
 
 /* 訂正：連番で対象行を特定し、同じくロックしてから書き換える（バックアップにも訂正履歴を残す） */
-function updateRecord({ seq, data }) {
+function updateRecord({ userId, seq, data }) {
+  if (!hasJizenAccess(userId)) return { status: 'error', message: '事前相談くんの利用権限がありません' };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const ss = dataSS(); const sh = ss.getSheetByName('記録');
     const vals = sh.getDataRange().getValues();
     const idx = vals.findIndex(r => r[0] === seq);
     if (idx < 0) return { status: 'error', message: '対象レコードがありません' };
+    // 訂正した人もレコードに残す（元の記録者 registeredBy はそのまま）
+    data.updatedBy = userId; data.updatedByName = nameOf(userId);
+    data.updatedAt = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm:ss');
     sh.getRange(idx + 1, 4).setValue(JSON.stringify(data));
     ss.getSheetByName('記録バックアップ').appendRow([seq, new Date(), '訂正', JSON.stringify(data)]);
     SpreadsheetApp.flush();
@@ -270,11 +290,12 @@ function getSchoolObjects(ss) {
     .map(r => ({ name: r[0], isNew: r[4] === '新規', registeredAt: r[5] || null }));
 }
 function getSchools({ userId, onlyNew }) {
-  if (!roleOf(userId)) return { status: 'error', message: 'ログインが必要です' }; // 閲覧は全ロール可（改名は renameSchool で kouhou 以上）
+  if (!hasJizenAccess(userId)) return { status: 'error', message: '事前相談くんの利用権限がありません' }; // 閲覧は user/kouhou/admin 可（改名は renameSchool で kouhou 以上）
   const schools = getSchoolObjects(dataSS());
   return { status: 'ok', schools: onlyNew ? schools.filter(s => s.isNew) : schools };
 }
-function addSchool({ name, force }) {
+function addSchool({ userId, name, force }) {
+  if (!hasJizenAccess(userId)) return { status: 'error', message: '事前相談くんの利用権限がありません' };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const ss = dataSS();
