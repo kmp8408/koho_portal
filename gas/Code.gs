@@ -1,5 +1,5 @@
 /******************************************************
-* 広報募集部ポータルくん v1.4.0 GAS（骨子）
+* 広報募集部ポータルくん v1.4.1 GAS（骨子）
 * - 認証: 共通ユーザーマスター（G列=広報募集部権限）
 *   権限は admin / kouhou / user / 空欄。「空欄」と「user」は別物（2026-12-05 KMP確認）:
 *   ポータルへのログインはマスター登録者全員ができるが、事前相談くんを使えるのは
@@ -452,8 +452,13 @@ function exportRecordsXlsx({ userId }) {
   tsh.setName('全レコード');
   tsh.getRange(1, 1, rows.length, header.length).setValues(rows);
   SpreadsheetApp.flush();
+  // DriveApp の getBlob() はネイティブ形式を PDF で返すため getAs(xlsx) は使えない。
+  // Drive API の export で xlsx に変換して取得する。
   const file = DriveApp.getFileById(tmp.getId());
-  const blob = file.getBlob().getAs('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  const exportUrl = 'https://www.googleapis.com/drive/v3/files/' + tmp.getId()
+    + '/export?mimeType=' + encodeURIComponent('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  const resp = UrlFetchApp.fetch(exportUrl, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } });
+  const blob = resp.getBlob();
   file.setTrashed(true);
   return { status: 'ok', count: rows.length - 1, filename: '全レコード.xlsx', base64: Utilities.base64Encode(blob.getBytes()) };
 }
