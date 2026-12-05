@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>広報募集部ポータルくん v1.0.0</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif; background:#f0fdf4; color:#14532d; }
+  .hidden { display:none !important; }
+
+  /* ---------- ポータル共通ヘッダー ---------- */
+  header.portal-header { background:linear-gradient(90deg,#15803d,#16a34a); color:#fff; padding:12px 20px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .brand-area { display:flex; align-items:center; gap:10px; }
+  .brand-area h1 { font-size:19px; margin:0; cursor:pointer; }
+  .version-tag { background:rgba(255,255,255,.22); border-radius:999px; padding:2px 10px; font-size:12px; font-weight:bold; }
+  .user-info { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .role-badge { background:#fef9c3; color:#854d0e; border-radius:999px; padding:2px 10px; font-size:12px; font-weight:bold; }
+  .teacher-btn { background:rgba(255,255,255,.15); color:#fff; border:1px solid rgba(255,255,255,.5); border-radius:8px; padding:6px 12px; font-size:14px; cursor:pointer; }
+  .btn-home { background:#fff; color:#15803d; border:none; border-radius:8px; padding:6px 12px; font-size:14px; font-weight:bold; cursor:pointer; }
+  .btn-outline { background:transparent; color:#fff; border:1px solid rgba(255,255,255,.7); border-radius:8px; padding:6px 12px; font-size:14px; cursor:pointer; }
+
+  .container { max-width:1100px; margin:0 auto; padding:18px 20px 40px; }
+
+  /* ---------- ログイン ---------- */
+  .login-box { max-width:440px; margin:36px auto; }
+  .form-group { margin-bottom:14px; }
+  .status-msg { font-size:13px; color:#166534; margin-top:10px; min-height:1em; }
+  .error-msg { font-size:13px; color:#b91c1c; margin-top:10px; min-height:1em; }
+  .success-msg { font-size:13px; color:#15803d; margin-top:10px; min-height:1em; }
+
+  /* ---------- ポータル画面（メニュー） ---------- */
+  .portal-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:16px; margin-top:14px; }
+  .portal-tile { background:#fff; border:1px solid #bbf7d0; border-radius:14px; padding:18px; cursor:pointer; box-shadow:0 1px 3px rgba(21,128,61,.08); display:flex; flex-direction:column; justify-content:space-between; gap:14px; min-height:150px; }
+  .portal-tile:hover { border-color:#22c55e; box-shadow:0 4px 14px rgba(21,128,61,.16); }
+  .tile-icon { font-size:30px; }
+  .tile-title { font-size:17px; font-weight:bold; color:#166534; margin-top:6px; }
+  .tile-desc { font-size:13px; color:#4b5563; margin-top:6px; line-height:1.5; }
+  .tile-badge { align-self:flex-start; background:#dcfce7; color:#166534; border-radius:999px; padding:2px 10px; font-size:12px; font-weight:bold; }
+  .tile-badge.edit { background:#fef9c3; color:#854d0e; }
+
+  /* ---------- 画面タイトルバー ---------- */
+  .app-title-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:6px; }
+  .app-title-bar h2 { font-size:20px; margin:0; color:#14532d; }
+
+  /* ---------- 事前相談くん（プロトタイプから移植） ---------- */
+  .tabs { display:flex; gap:8px; padding:10px 0 0; }
+  .tabs button { border:1px solid #86efac; background:#fff; color:#15803d; padding:8px 18px; border-radius:10px 10px 0 0; font-size:15px; cursor:pointer; font-weight:bold; }
+  .tabs button.active { background:#15803d; color:#fff; }
+  .jizen-main { padding-top:14px; }
+  section.card { background:#fff; border:1px solid #bbf7d0; border-radius:12px; padding:14px 16px; margin-bottom:14px; box-shadow:0 1px 3px rgba(21,128,61,.08); }
+  section.card h2 { font-size:16px; margin:0 0 10px; color:#166534; border-left:5px solid #22c55e; padding-left:8px; }
+  label { font-size:13px; color:#166534; font-weight:bold; display:block; margin-bottom:4px; }
+  input[type=text], input[type=password], input[type=number], select, textarea { border:1px solid #86efac; border-radius:8px; padding:8px; font-size:15px; width:100%; background:#fff; }
+  input:focus, select:focus, textarea:focus { outline:2px solid #4ade80; }
+  input:disabled, select:disabled, textarea:disabled, button:disabled { opacity:.55; cursor:not-allowed; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; }
+  .row > div { flex:1; min-width:140px; }
+  .ac-wrap { position:relative; }
+  .ac-list { position:absolute; z-index:30; left:0; right:0; top:100%; background:#fff; border:1px solid #86efac; border-radius:8px; max-height:240px; overflow:auto; box-shadow:0 6px 16px rgba(0,0,0,.15); }
+  .ac-list div { padding:8px 10px; cursor:pointer; font-size:14px; }
+  .ac-list div:hover { background:#dcfce7; }
+  .ac-list .none { color:#888; cursor:default; }
+  .juku-flag { color:#dc2626; font-weight:bold; font-size:15px; margin-left:10px; }
+  .katen { font-size:14px; background:#f0fdf4; border:1px dashed #4ade80; border-radius:8px; padding:6px 10px; display:inline-block; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { border:1px solid #bbf7d0; padding:5px 6px; text-align:center; }
+  th { background:#dcfce7; color:#166534; }
+  td input { width:52px; text-align:center; padding:5px; }
+  .judge-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; }
+  .judge { border:1px solid #bbf7d0; border-radius:10px; overflow:hidden; }
+  .judge h3 { margin:0; padding:7px 10px; background:#dcfce7; font-size:14px; color:#166534; }
+  .judge table th, .judge table td { border:none; border-bottom:1px solid #f0fdf4; padding:4px 8px; }
+  .pass { color:#15803d; font-weight:bold; font-size:16px; }
+  .fail { color:#b91c1c; font-weight:bold; }
+  .mark { color:#15803d; font-weight:bold; }
+  .tokutai { background:#fef9c3; font-weight:bold; padding:4px 8px; font-size:13px; }
+  .btn { border:none; border-radius:10px; padding:12px 22px; font-size:16px; font-weight:bold; cursor:pointer; }
+  .btn-primary { background:#16a34a; color:#fff; border:none; border-radius:10px; padding:12px 22px; font-size:16px; font-weight:bold; cursor:pointer; }
+  .btn-next { background:#16a34a; color:#fff; }
+  .btn-finish { background:#fff; color:#15803d; border:2px solid #16a34a; }
+  .btn-sub { background:#dcfce7; color:#166534; border:1px solid #86efac; border-radius:8px; padding:7px 14px; cursor:pointer; font-weight:bold; }
+  .radio-line { display:flex; gap:16px; align-items:center; flex-wrap:wrap; font-size:15px; }
+  .radio-line label { display:inline; font-size:15px; color:#14532d; }
+  .note { font-size:12px; color:#666; }
+  .list-table td { text-align:left; }
+  .detail-sub td input { width:60px; }
+  .h2-check { font-size:13px; font-weight:normal; margin-left:14px; background:#f0fdf4; border:1px solid #86efac; border-radius:999px; padding:3px 10px; display:inline-block; vertical-align:middle; }
+  .h2-check input { transform:scale(1.2); margin-right:4px; }
+  .crit-table td input { width:70px; }
+
+  /* ---------- モーダル ---------- */
+  .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:center; justify-content:center; z-index:50; }
+  .modal { background:#fff; border-radius:14px; padding:22px; max-width:420px; width:90%; text-align:center; }
+  .modal p { font-size:16px; }
+  .modal .row { justify-content:center; }
+  .modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; z-index:60; }
+  .modal-card { background:#fff; border-radius:14px; padding:22px; max-width:420px; width:90%; }
+  .modal-card h3 { margin:0 0 10px; color:#166534; }
+  .modal-card label { margin-top:10px; }
+  .modal-card .row { justify-content:flex-end; margin-top:14px; }
+</style>
+</head>
+<body>
+
+<header class="portal-header">
+  <div class="brand-area">
+    <h1 id="headerBrandTitle" title="ポータル画面へ戻る">🏫 広報募集部ポータルくん</h1>
+    <span class="version-tag">v1.0.0</span>
+  </div>
+  <div id="headerUserArea" class="user-info hidden">
+    <button type="button" id="backToPortalBtn" class="btn-home hidden">🏠 ポータルへ</button>
+    <span id="roleBadge" class="role-badge hidden"></span>
+    <button type="button" id="openPasswordModalBtn" class="teacher-btn" title="クリックしてパスワードを変更">👤 <span id="displayTeacherName"></span> 🔑</button>
+    <button type="button" id="logoutBtn" class="btn-outline">ログアウト</button>
+  </div>
+</header>
+
+<!-- ========================================================
+     1. ログイン画面
+     ======================================================== -->
+<div id="loginView" class="container">
+  <section class="card login-box">
+    <h2>🔐 広報募集部ポータル ログイン</h2>
+    <form id="loginForm" onsubmit="return false;">
+      <div class="form-group">
+        <label for="userIdInput">ユーザーID</label>
+        <input type="text" id="userIdInput" autocomplete="username" placeholder="IDを入力してください">
+      </div>
+      <div class="form-group">
+        <label for="passwordInput">パスワード</label>
+        <input type="password" id="passwordInput" autocomplete="current-password" placeholder="パスワードを入力してください">
+      </div>
+      <button type="button" id="loginSubmitBtn" class="btn-primary" style="width:100%;">ログイン</button>
+      <div id="loginStatus" class="status-msg"></div>
+      <div id="loginError" class="error-msg"></div>
+    </form>
+  </section>
+</div>
+
+<!-- ========================================================
+     2. ポータル画面（メニュー）
+     ======================================================== -->
+<div id="portalView" class="container hidden">
+  <section class="card">
+    <h2 style="margin-bottom:6px;">🧭 メニュー選択</h2>
+    <p style="font-size:0.9rem; color:#666;">
+      利用する機能を選択してください。右上の教員名をクリックすると自分のパスワードを変更できます。
+    </p>
+    <div class="portal-grid">
+      <div id="tileJizen" class="portal-tile">
+        <div>
+          <div class="tile-icon">📋</div>
+          <div class="tile-title">事前相談くん</div>
+          <div class="tile-desc">
+            中学校との事前相談を入力し、特進／エグゼ／関学の判定と最終決定をその場で伝え、伝えた内容を記録します。
+          </div>
+        </div>
+        <span class="tile-badge">全員利用可</span>
+      </div>
+      <div id="tileUsers" class="portal-tile hidden">
+        <div>
+          <div class="tile-icon">👥</div>
+          <div class="tile-title">ユーザー編集</div>
+          <div class="tile-desc">
+            共通ユーザーマスターの「広報募集部権限」（admin／kouhou／user）を編集します。
+          </div>
+        </div>
+        <span class="tile-badge edit">管理者メニュー</span>
+      </div>
+      <div id="tilePassword" class="portal-tile">
+        <div>
+          <div class="tile-icon">🔑</div>
+          <div class="tile-title">パスワード変更</div>
+          <div class="tile-desc">
+            自分のパスワードを変更します。共通ユーザーマスターに反映され、他のアプリにも共通です。
+          </div>
+        </div>
+        <span class="tile-badge">全員利用可</span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ========================================================
+     3. 事前相談くん画面
+     ======================================================== -->
+<div id="jizenView" class="container hidden">
+  <div class="app-title-bar">
+    <h2>事前相談くん v1.0.0</h2>
+    <button type="button" class="btn-sub" onclick="showScreen('portal')">🏠 ポータルへ戻る</button>
+  </div>
+  <div id="jizen-status" class="status-msg"></div>
+
+  <div class="tabs">
+    <button id="tab-input" class="active" onclick="showMode('input')">入力モード</button>
+    <button id="tab-confirm" onclick="showMode('confirm')">確認モード</button>
+    <button id="tab-admin" onclick="showMode('admin')">管理・設定</button>
+  </div>
+
+  <div class="jizen-main">
+  <!-- ================= 入力モード ================= -->
+  <div id="mode-input">
+    <section class="card">
+      <h2>1. 中学校</h2>
+      <div class="row">
+        <div style="flex:2" class="ac-wrap">
+          <label>学校名（1文字から候補が出ます）</label>
+          <input type="text" id="school" autocomplete="off" placeholder="例：津">
+          <div class="ac-list hidden" id="school-ac"></div>
+        </div>
+        <div>
+          <label>加点（加点対象校から自動取得）</label>
+          <div class="katen">加点：<b id="katen-view">―</b></div>
+          <span class="juku-flag hidden" id="juku-flag">塾相談者あり</span>
+        </div>
+      </div>
+      <p class="note">候補にない学校名を入力すると、新規登録の確認が出ます。学校が決まると、その学校の塾相談者がいる場合は赤字で表示されます。学校名の「中学校」は画面表示だけ付けています（登録データには付けません）。</p>
+    </section>
+
+    <section class="card">
+      <h2>2. 生徒</h2>
+      <div class="row">
+        <div style="flex:2" class="ac-wrap">
+          <label>生徒氏名（その中学校の塾相談リストから候補が出ます）</label>
+          <input type="text" id="student" autocomplete="off" placeholder="氏名を入力">
+          <div class="ac-list hidden" id="student-ac"></div>
+          <div id="juku-link-chip" class="hidden" style="margin-top:6px;font-size:13px;font-weight:bold"></div>
+        </div>
+        <div>
+          <label>塾名 / 教室名</label>
+          <input type="text" id="juku-name" placeholder="塾相談から自動入力">
+        </div>
+        <div>
+          <label>相談ID</label>
+          <input type="text" id="soudan-id">
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3. 内申点<label class="h2-check"><input type="checkbox" id="naishin-term2-toggle">2学期のみ</label></h2>
+      <table id="naishin-table">
+        <tr><th></th><th>国語</th><th>社会</th><th>数学</th><th>理科</th><th>英語</th><th>音楽</th><th>美術</th><th>保体</th><th>技術</th><th>５教科</th><th>９教科</th></tr>
+        <tr data-block="0" id="naishin-term2-row" class="hidden"><th>2学期のみ</th></tr>
+        <tr data-block="1"><th>1・2学期</th></tr>
+      </table>
+      <p class="note">内申点は1〜5（または空欄）だけ入力できます。通常は「1・2学期」だけを使います。ごくまれに2学期のみのデータが必要な生徒は、上の「2学期のみ」にチェックを入れてください（行が追加で表示されます）。判定は、どちらか一方で基準を満たせばOKです。各教科1〜5で入力してください。５教科・９教科は自動計算します。</p>
+    </section>
+
+    <section class="card">
+      <h2>4. 実力テスト（簡易入力：合計点と平均点）</h2>
+      <table id="jitsute-table">
+        <tr><th></th><th>合計点（5教科）</th><th>平均点の合計</th><th>合計－平均＋加点</th><th>加点なし（特待判定用）</th></tr>
+        <tr data-sit="0"><th>1回目</th><td><input type="number" class="jt-total"></td><td><input type="number" class="jt-avg"></td><td class="jt-diff">―</td><td class="jt-diff-raw">―</td></tr>
+        <tr data-sit="1"><th>2回目</th><td><input type="number" class="jt-total"></td><td><input type="number" class="jt-avg"></td><td class="jt-diff">―</td><td class="jt-diff-raw">―</td></tr>
+        <tr data-sit="2"><th>3回目</th><td><input type="number" class="jt-total"></td><td><input type="number" class="jt-avg"></td><td class="jt-diff">―</td><td class="jt-diff-raw">―</td></tr>
+      </table>
+      <p class="note">「次の生徒」では平均点は残ります（同じ学校では共通のため）。各教科ごとの詳細は確認モードで入力できます。</p>
+    </section>
+
+    <section class="card">
+      <h2>5. 判定（横並び）</h2>
+      <div class="judge-grid">
+        <div class="judge"><h3>塾相談（事前入力）</h3><div id="judge-juku"></div></div>
+        <div class="judge"><h3>内申点判定</h3><div id="judge-naishin"></div></div>
+        <div class="judge"><h3>実力テスト判定</h3><div id="judge-jitsute"></div></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>6. 最終決定</h2>
+      <div class="row">
+        <div>
+          <label>志望区分</label>
+          <div class="radio-line">
+            <label><input type="radio" name="shibo" value="専願"> 専願</label>
+            <label><input type="radio" name="shibo" value="併願"> 併願</label>
+          </div>
+        </div>
+        <div>
+          <label>性別</label>
+          <div class="radio-line">
+            <label><input type="radio" name="sex" value="男"> 男</label>
+            <label><input type="radio" name="sex" value="女"> 女</label>
+          </div>
+        </div>
+        <div>
+          <label>属性</label>
+          <div class="radio-line">
+            <label><input type="checkbox" id="attr-catholic"> カトリック</label>
+            <label><input type="checkbox" id="attr-sibling"> 兄弟</label>
+            <label><input type="checkbox" id="attr-grad"> 卒業生</label>
+          </div>
+        </div>
+      </div>
+      <p class="note" style="margin-top:8px">相手に伝えるのは「〇」と「当日次第」の2種類だけです（基準に満たなくても入試で合格する可能性があるため、「合格」「不合格」という言い方はしません）。最終決定は一人につき1コースのみです。</p>
+      <div style="margin-top:10px">
+        <label>備考欄</label>
+        <textarea id="biko" rows="2" placeholder="塾相談リストにコメントがあればここに表示されます。当日の内容はここに追記してください"></textarea>
+      </div>
+      <table style="margin-top:10px">
+        <tr><th>コース</th><th>最終決定</th></tr>
+        <tr><th>関学</th><td><select id="final-kangaku"><option value="">―</option><option>〇</option><option>当日次第</option></select></td></tr>
+        <tr><th>エグゼ</th><td><select id="final-exe"><option value="">―</option><option>〇</option><option>当日次第</option></select></td></tr>
+        <tr><th>特進</th><td><select id="final-tokushin"><option value="">―</option><option>〇</option><option>当日次第</option></select></td></tr>
+      </table>
+    </section>
+
+    <section class="card">
+      <div class="row">
+        <button class="btn btn-next" onclick="nextStudent()">次の生徒 ＞</button>
+        <button class="btn btn-finish" onclick="finishSchool()">この学校は終了</button>
+      </div>
+      <p class="note">「次の生徒」：学校名と実力テストの平均点は残して、他の入力を消します。「この学校は終了」：確認のうえ、下のリスト全員分を登録して全て空欄にします。</p>
+    </section>
+
+    <section class="card">
+      <h2>この学校の入力済みリスト（<span id="pending-count">0</span>名）</h2>
+      <table class="list-table" id="pending-table">
+        <tr><th>氏名</th><th>性別</th><th>区分</th><th>関学</th><th>エグゼ</th><th>特進</th><th>特待</th><th>備考欄</th><th></th></tr>
+      </table>
+    </section>
+  </div>
+
+  <!-- ================= 確認モード ================= -->
+  <div id="mode-confirm" class="hidden">
+    <section class="card">
+      <h2>確認モード：学校名で検索</h2>
+      <div class="ac-wrap" style="max-width:480px">
+        <input type="text" id="confirm-school" autocomplete="off" placeholder="学校名を入力">
+        <div class="ac-list hidden" id="confirm-ac"></div>
+      </div>
+      <div id="confirm-list" style="margin-top:12px"></div>
+    </section>
+    <section class="card hidden" id="confirm-detail-card">
+      <h2>詳細・訂正：<span id="confirm-student-name"></span></h2>
+      <div id="confirm-detail"></div>
+      <h3 style="color:#166534">実力テスト詳細（各教科の点数と平均点）</h3>
+      <div id="confirm-jitsute-detail"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn btn-next" onclick="saveConfirm()">訂正を保存</button>
+      </div>
+      <p class="note">詳細を入力すると合計点・平均点が自動計算され、実力テスト判定も更新されます。</p>
+    </section>
+  </div>
+
+  <!-- ================= 管理・設定 ================= -->
+  <div id="mode-admin" class="hidden">
+    <p class="note" style="margin-bottom:10px">この画面は全員に表示されます。user 権限では閲覧のみ（数値や学校名の編集はできません）、kouhou 以上で編集できます。ログイン権限で自動的に切り替わります。</p>
+    <div id="admin-body">
+      <section class="card">
+        <h2>判定基準（別シート「判定基準」を参照）</h2>
+        <div id="criteria-editor"></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn-sub" onclick="saveCriteria()">判定基準を保存して判定に反映</button>
+          <button class="btn-sub" onclick="resetCriteria()">初期値に戻す</button>
+        </div>
+        <p class="note">ここで変えた基準は「判定基準」シートに保存され、入力モードの判定にすぐ反映されます。</p>
+      </section>
+      <section class="card">
+        <h2>加点リスト（別シート「加点リスト」を参照）</h2>
+        <div class="ac-wrap" style="max-width:420px"><input type="text" id="katen-search" data-view-ok placeholder="学校名で検索（例：堺市立）"></div>
+        <div id="katen-list" style="margin-top:10px;max-height:300px;overflow:auto"></div>
+        <p class="note">加点を変更して保存すると、「加点リスト」シートに保存され、入力モードの加点表示と実力テスト判定に反映されます。</p>
+      </section>
+      <section class="card">
+        <h2>学校リスト（新規登録の抽出・編集）</h2>
+        <div class="row">
+          <div style="flex:2"><input type="text" id="school-search" data-view-ok placeholder="学校名で検索（漢字の表記ゆれでも検索できます）"></div>
+          <div><select id="school-filter" data-view-ok><option value="all">すべて表示</option><option value="new">新規登録のみ</option></select></div>
+        </div>
+        <div id="school-list" style="margin-top:10px;max-height:320px;overflow:auto"></div>
+        <p class="note">「新規」はこのアプリで新規登録された学校です。学校名を直して保存すると、登録済みレコード・塾相談リストの学校名も一緒に直ります（間違って新規登録した場合の修正用）。</p>
+      </section>
+      <section class="card">
+        <h2>学校リスト / 塾相談リスト / 集計</h2>
+        <div id="admin-stats"></div>
+        <h3 style="color:#166534">集計（登録済みレコード）</h3>
+        <div id="admin-summary"></div>
+      </section>
+    </div>
+  </div>
+  </div>
+</div>
+
+<!-- ========================================================
+     4. ユーザー編集画面（adminのみ）
+     ======================================================== -->
+<div id="usersView" class="container hidden">
+  <div class="app-title-bar">
+    <h2>👥 ユーザー編集</h2>
+    <button type="button" class="btn-sub" onclick="showScreen('portal')">🏠 ポータルへ戻る</button>
+  </div>
+  <section class="card">
+    <p class="note">編集できるのは「広報募集部権限」だけです。ユーザーID・氏名は表示のみで、パスワードは表示しません。空欄は一般ユーザー（user）扱いです。</p>
+    <div id="users-list" style="margin-top:10px"></div>
+    <div class="row" style="margin-top:12px">
+      <button type="button" class="btn btn-next" id="usersSaveBtn">権限を保存する</button>
+    </div>
+    <div id="users-status" class="status-msg"></div>
+    <div id="users-error" class="error-msg"></div>
+  </section>
+</div>
+
+<!-- パスワード変更モーダル -->
+<div id="passwordModal" class="modal-backdrop hidden">
+  <div class="modal-card">
+    <h3>🔑 パスワード変更</h3>
+    <p style="font-size:14px"><span id="modalTeacherName"></span> さんのパスワードを変更します。共通ユーザーマスターに反映され、他のアプリのパスワードも同時に変わります。</p>
+    <label for="newPassInput">新しいパスワード</label>
+    <input type="password" id="newPassInput" autocomplete="new-password">
+    <label for="confirmPassInput">新しいパスワード（確認）</label>
+    <input type="password" id="confirmPassInput" autocomplete="new-password">
+    <div id="passModalStatus" class="status-msg"></div>
+    <div id="passModalError" class="error-msg"></div>
+    <div id="passModalSuccess" class="success-msg"></div>
+    <div class="row">
+      <button type="button" class="btn-sub" id="closePassModalBtn">キャンセル</button>
+      <button type="button" class="btn-sub" id="submitPassChangeBtn" style="background:#16a34a;color:#fff;border-color:#16a34a">変更する</button>
+    </div>
+  </div>
+</div>
+
+<!-- 確認モーダル（事前相談くん用） -->
+<div class="modal-bg" id="modal-bg">
+  <div class="modal">
+    <p id="modal-text"></p>
+    <div class="row">
+      <button class="btn btn-next" id="modal-ok">はい</button>
+      <button class="btn btn-finish" id="modal-cancel">いいえ</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==========================================
+// 設定：デプロイしたGASのウェブアプリURL（デプロイ後に差し込む）
+// ==========================================
+const GAS_WEB_APP_URL = "";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/* ---------- セッション（sessionStorageに保持） ---------- */
+let sessionAuth = { userId: "", teacherName: "", role: "", permissions: {} };
+function saveSession(){ sessionStorage.setItem("koho_session", JSON.stringify(sessionAuth)); }
+function loadSession(){
+  try {
+    const s = JSON.parse(sessionStorage.getItem("koho_session") || "null");
+    if (s && s.userId){ sessionAuth = s; return true; }
+  } catch (e) { /* 壊れたセッションは無視 */ }
+  return false;
+}
+function clearSession(){ sessionStorage.removeItem("koho_session"); sessionAuth = { userId: "", teacherName: "", role: "", permissions: {} }; }
+
+/* ---------- GAS通信（教務部ポータルくんと同じ方式） ---------- */
+async function callGas(payload){
+  if (!GAS_WEB_APP_URL) throw new Error("GASのURLが未設定です。index.html 先頭の GAS_WEB_APP_URL に、デプロイしたGASウェブアプリのURLを設定してください。");
+  const res = await fetch(GAS_WEB_APP_URL, {
+    method: "POST",
+    redirect: "follow",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(payload)
+  });
+  const text = await res.text();
+  try { return JSON.parse(text); }
+  catch (e) { throw new Error("サーバー応答の解析に失敗しました（GASのデプロイ設定をご確認ください）。"); }
+}
+
+/* ---------- 画面遷移 ---------- */
+function showScreen(name){
+  $("loginView").classList.toggle("hidden", name !== "login");
+  $("portalView").classList.toggle("hidden", name !== "portal");
+  $("jizenView").classList.toggle("hidden", name !== "jizen");
+  $("usersView").classList.toggle("hidden", name !== "users");
+  $("headerUserArea").classList.toggle("hidden", name === "login");
+  $("backToPortalBtn").classList.toggle("hidden", name === "portal" || name === "login");
+  if (name === "jizen") openJizen();
+  if (name === "users") openUsers();
+}
+$("backToPortalBtn").addEventListener("click", () => showScreen("portal"));
+$("headerBrandTitle").addEventListener("click", () => { if (sessionAuth.userId) showScreen("portal"); });
+
+function setupPortalAfterLogin(){
+  $("displayTeacherName").textContent = sessionAuth.teacherName || sessionAuth.userId;
+  const roleLabel = { admin: "管理者", kouhou: "広報担当", user: "一般" }[sessionAuth.role] || sessionAuth.role;
+  $("roleBadge").textContent = roleLabel;
+  $("roleBadge").classList.remove("hidden");
+  $("tileUsers").classList.toggle("hidden", !(sessionAuth.permissions && sessionAuth.permissions.canEditUsers));
+  showScreen("portal");
+}
+
+/* ---------- ログイン ---------- */
+async function executeLogin(){
+  $("loginError").textContent = "";
+  $("loginStatus").textContent = "";
+  if (!GAS_WEB_APP_URL){
+    $("loginError").textContent = "GASのURLが未設定です。index.html 先頭の GAS_WEB_APP_URL に、デプロイしたGASウェブアプリのURLを設定してください。";
+    return;
+  }
+  const userId = $("userIdInput").value.trim();
+  const password = $("passwordInput").value.trim();
+  if (!userId || !password){ $("loginError").textContent = "ユーザーIDとパスワードの両方を入力してください。"; return; }
+  $("loginSubmitBtn").disabled = true;
+  $("loginSubmitBtn").textContent = "認証中...";
+  $("loginStatus").textContent = "認証サーバーへ接続しています...";
+  try {
+    const res = await callGas({ action: "login", userId, password });
+    if (res.status === "ok"){
+      sessionAuth = { userId, teacherName: res.teacherName || "", role: res.role || "user", permissions: res.permissions || {} };
+      saveSession();
+      $("loginStatus").textContent = "";
+      $("passwordInput").value = "";
+      setupPortalAfterLogin();
+    } else {
+      $("loginStatus").textContent = "";
+      $("loginError").textContent = res.message || "ログインに失敗しました。";
+    }
+  } catch (err) {
+    $("loginStatus").textContent = "";
+    $("loginError").textContent = "エラー: " + err.message;
+  } finally {
+    $("loginSubmitBtn").disabled = false;
+    $("loginSubmitBtn").textContent = "ログイン";
+  }
+}
+$("loginSubmitBtn").addEventListener("click", executeLogin);
+$("passwordInput").addEventListener("keydown", e => { if (e.key === "Enter") executeLogin(); });
+$("userIdInput").addEventListener("keydown", e => { if (e.key === "Enter") executeLogin(); });
+
+$("logoutBtn").addEventListener("click", () => {
+  clearSession();
+  masterLoaded = false;
+  pending = []; renderPending();
+  $("passwordInput").value = "";
+  $("loginError").textContent = ""; $("loginStatus").textContent = "";
+  showScreen("login");
+});
+
+/* ---------- ポータル：タイル ---------- */
+$("tileJizen").addEventListener("click", () => showScreen("jizen"));
+$("tileUsers").addEventListener("click", () => { if (sessionAuth.permissions && sessionAuth.permissions.canEditUsers) showScreen("users"); });
+$("tilePassword").addEventListener("click", openPasswordModal);
+
+/* ---------- パスワード変更 ---------- */
+function openPasswordModal(){
+  if (!sessionAuth.userId) return;
+  $("modalTeacherName").textContent = sessionAuth.teacherName || sessionAuth.userId;
+  $("newPassInput").value = ""; $("confirmPassInput").value = "";
+  $("passModalStatus").textContent = ""; $("passModalError").textContent = ""; $("passModalSuccess").textContent = "";
+  $("passwordModal").classList.remove("hidden");
+  $("newPassInput").focus();
+}
+$("openPasswordModalBtn").addEventListener("click", openPasswordModal);
+$("closePassModalBtn").addEventListener("click", () => $("passwordModal").classList.add("hidden"));
+$("submitPassChangeBtn").addEventListener("click", async () => {
+  $("passModalStatus").textContent = ""; $("passModalError").textContent = ""; $("passModalSuccess").textContent = "";
+  const newPass = $("newPassInput").value.trim();
+  const confPass = $("confirmPassInput").value.trim();
+  if (!newPass || !confPass){ $("passModalError").textContent = "すべての項目を入力してください。"; return; }
+  if (newPass !== confPass){ $("passModalError").textContent = "新しいパスワード（確認）が一致しません。"; return; }
+  $("submitPassChangeBtn").disabled = true;
+  $("passModalStatus").textContent = "パスワードを更新しています...";
+  try {
+    const res = await callGas({ action: "changePassword", userId: sessionAuth.userId, newPassword: newPass });
+    $("passModalStatus").textContent = "";
+    if (res.status === "ok"){
+      $("passModalSuccess").textContent = "✅ パスワードを変更しました。";
+      $("newPassInput").value = ""; $("confirmPassInput").value = "";
+    } else {
+      $("passModalError").textContent = res.message || "変更に失敗しました。";
+    }
+  } catch (err) {
+    $("passModalStatus").textContent = "";
+    $("passModalError").textContent = "通信エラー: " + err.message;
+  } finally {
+    $("submitPassChangeBtn").disabled = false;
+  }
+});
+
+/* ---------- ユーザー編集（adminのみ：広報募集部権限だけ編集可） ---------- */
+let usersCache = [];
+async function openUsers(){
+  $("users-status").textContent = "読み込み中...";
+  $("users-error").textContent = "";
+  try {
+    const res = await callGas({ action: "getUsers", userId: sessionAuth.userId });
+    if (res.status !== "ok"){ $("users-status").textContent = ""; $("users-error").textContent = res.message || "ユーザー一覧を取得できませんでした。"; return; }
+    usersCache = res.users || [];
+    renderUsers();
+    $("users-status").textContent = "";
+  } catch (err) {
+    $("users-status").textContent = "";
+    $("users-error").textContent = "通信エラー: " + err.message;
+  }
+}
+function renderUsers(){
+  const roleOptions = cur => [
+    ["", "（空欄＝一般ユーザー）"],
+    ["user", "user（一般）"],
+    ["kouhou", "kouhou（広報担当）"],
+    ["admin", "admin（管理者）"]
+  ].map(([v, label]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${label}</option>`).join("");
+  $("users-list").innerHTML = `<table class="list-table"><tr><th>ユーザーID</th><th>氏名</th><th>広報募集部権限</th></tr>` +
+    usersCache.map((u, i) => `<tr><td>${esc(u.userId)}</td><td>${esc(u.name)}</td><td><select class="user-role" data-i="${i}" style="width:220px">${roleOptions(u.kohoRole || "")}</select></td></tr>`).join("") +
+    `</table>`;
+}
+$("usersSaveBtn").addEventListener("click", async () => {
+  $("users-status").textContent = ""; $("users-error").textContent = "";
+  const users = usersCache.map((u, i) => {
+    const sel = document.querySelector(`.user-role[data-i="${i}"]`);
+    return { userId: u.userId, kohoRole: sel ? sel.value : (u.kohoRole || "") };
+  });
+  $("usersSaveBtn").disabled = true;
+  $("users-status").textContent = "保存しています...";
+  try {
+    const res = await callGas({ action: "saveUsers", userId: sessionAuth.userId, users });
+    $("users-status").textContent = "";
+    if (res.status === "ok"){
+      usersCache = usersCache.map((u, i) => ({ ...u, kohoRole: users[i].kohoRole }));
+      $("users-status").textContent = "✅ 広報募集部権限を保存しました。";
+    } else {
+      $("users-error").textContent = res.message || "保存に失敗しました。";
+    }
+  } catch (err) {
+    $("users-status").textContent = "";
+    $("users-error").textContent = "通信エラー: " + err.message;
+  } finally {
+    $("usersSaveBtn").disabled = false;
+  }
+});
+
+/* ================================================================
+   事前相談くん（プロトタイプのロジックを移植し、保存を実APIに置換）
+   ================================================================ */
+const COURSES = ["専：関学","専：エグゼ","専：特進","併：関学","併：エグゼ","併：特進"];
+const SUBJECTS = ["国語","社会","数学","理科","英語","音楽","美術","保体","技術"];
+/* 判定基準の初期値（GAS側 DEFAULT_CRITERIA と同じ。シート「判定基準」があればそちらが優先） */
+const DEFAULT_CRITERIA = {
+  naishin: [
+    { five: 22, nine: null, mathMin: 4 },
+    { five: 20, nine: null, mathMin: null },
+    { five: 15, nine: 27, mathMin: null },
+    { five: 23, nine: null, mathMin: 4 },
+    { five: 21, nine: null, mathMin: null },
+    { five: 16, nine: 28, mathMin: null }
+  ],
+  jitsute: [100, 75, 1, 110, 85, 25],
+  tokutaiNaishin: [
+    { five: 23, label: "C特待KG" },
+    { five: 22, label: "C特待エグゼ" }
+  ],
+  tokutaiJitsute: [
+    { raw: 130, label: "特待A：10万" },
+    { raw: 120, label: "特待B：5万" }
+  ]
+};
+
+let SCHOOLS = [];           // 学校リスト（getMasterData）
+let JUKU = [];              // 塾相談リスト（getMasterData）
+let schoolObjects = [];     // 学校リスト {name, isNew}（getSchools）
+let CRIT = JSON.parse(JSON.stringify(DEFAULT_CRITERIA));
+let katenMap = new Map();   // 加点リスト school -> 加点
+let pending = [];           // この学校で入力済み（未登録）
+let currentJuku = null;     // 選択中の塾相談データ
+let confirmRecords = [];    // 確認モードで取得したレコード {seq, registeredAt, userId, data}
+let confirmTarget = null;   // 確認モードで編集中の confirmRecords の index
+let confirmBase = [];       // 入力モードで登録済みの合計/平均（詳細が空の回の表示用）
+let masterLoaded = false;
+let jukuCount = 0;
+let summaryData = null;
+let adminCanEdit = false;
+
+const allSchools = () => SCHOOLS;
+const katenOf = school => (katenMap.has(school) ? katenMap.get(school) : 0);
+const hasKaten = school => katenMap.has(school);
+const fmtDate = v => { if (!v) return ""; const d = new Date(v); return isNaN(d) ? String(v) : d.toLocaleString("ja-JP"); };
+
+/* 表記ゆれ対策: 検索・照合のときだけ異体字・旧字体などを標準形に寄せる（保存データは元の表記のまま）。
+   例: 山﨑→山崎、齊藤/斎藤→斉藤、渡邉/渡邊→渡辺、髙→高、濱→浜、澤→沢 */
+const VARIANT_MAP = {"﨑":"崎","斎":"斉","齊":"斉","邉":"辺","邊":"辺","髙":"高","廣":"広","澤":"沢","瀧":"滝","濱":"浜","國":"国","櫻":"桜","榮":"栄","藏":"蔵","嶋":"島","舘":"館","塚":"塚","ヶ":"ケ","ヵ":"カ","ゎ":"わ","ヰ":"イ","ヱ":"エ"};
+function normalizeText(s){
+  if (!s) return "";
+  let x = s.normalize("NFKC");
+  x = [...x].map(ch => VARIANT_MAP[ch] || ch).join("");
+  return x.replace(/\s+/g, "").replace(/・/g, "").toLowerCase();
+}
+const matchText = (target, q) => target.includes(q) || normalizeText(target).includes(normalizeText(q));
+/* 「中学校」は画面表示だけ付ける（登録データ・検索キーは元の学校名のまま） */
+const dispSchool = s => !s ? s : (s.endsWith("中学校") ? s : s + "中学校");
+
+/* ---------- マスターデータ取得（事前相談くん画面を開いた時） ---------- */
+async function openJizen(){
+  if (masterLoaded) return;
+  $("jizen-status").textContent = "マスターデータを読み込んでいます...";
+  try {
+    const res = await callGas({ action: "getMasterData" });
+    if (res.status !== "ok"){ $("jizen-status").textContent = ""; alert(res.message || "マスターデータを取得できませんでした。"); return; }
+    SCHOOLS = res.schools || [];
+    JUKU = res.juku || [];
+    if (res.criteria) CRIT = res.criteria;
+    katenMap = new Map(res.katenList || []);
+    masterLoaded = true;
+    $("jizen-status").textContent = "";
+    if ($("school").value.trim()) onSchoolSet();
+    recalc();
+  } catch (err) {
+    $("jizen-status").textContent = "";
+    alert("通信エラー: " + err.message);
+  }
+}
+
+/* ---------- モーダル ---------- */
+let modalCb = null;
+function showModal(text, cb){ $("modal-text").textContent = text; modalCb = cb; $("modal-bg").style.display = "flex"; }
+$("modal-ok").onclick = () => { $("modal-bg").style.display = "none"; if (modalCb) modalCb(true); };
+$("modal-cancel").onclick = () => { $("modal-bg").style.display = "none"; if (modalCb) modalCb(false); };
+
+/* ---------- オートコンプリート ---------- */
+function attachAC(input, listEl, getList, onPick){
+  function render(){
+    const q = input.value.trim();
+    if (!q){ listEl.classList.add("hidden"); return; }
+    const items = getList(q).slice(0, 30);
+    listEl.innerHTML = "";
+    if (!items.length){
+      const d = document.createElement("div"); d.className = "none"; d.textContent = "候補がありません"; listEl.appendChild(d);
+    }
+    items.forEach(it => {
+      const d = document.createElement("div"); d.textContent = it.label;
+      // clickではなく mousedown で確定させる。clickだと入力欄の change（新規登録モーダル）が
+      // 先に発火して選択が上書きされてしまうため、preventDefault で blur/change を止める。
+      d.addEventListener("mousedown", e => { e.preventDefault(); listEl.classList.add("hidden"); onPick(it); });
+      listEl.appendChild(d);
+    });
+    listEl.classList.remove("hidden");
+  }
+  input.addEventListener("input", render);
+  input.addEventListener("focus", render);
+  document.addEventListener("click", e => { if (!listEl.contains(e.target) && e.target !== input) listEl.classList.add("hidden"); });
+}
+
+/* ---------- 学校 ---------- */
+let schoolConfirmed = false;
+attachAC($("school"), $("school-ac"),
+  q => allSchools().filter(s => matchText(s, q)).map(s => ({label: dispSchool(s), value: s})),
+  it => { $("school").value = it.value; schoolConfirmed = true; onSchoolSet(); });
+
+$("school").addEventListener("change", () => {
+  const s = $("school").value.trim();
+  if (!s) return;
+  if (allSchools().includes(s)){ schoolConfirmed = true; onSchoolSet(); return; }
+  // 表記ゆれで既存校と一致する可能性がある場合は、先にそちらを提示する（二重登録防止）
+  const similar = allSchools().find(x => normalizeText(x) === normalizeText(s));
+  if (similar){
+    showModal(`似た学校名「${dispSchool(similar)}」が既に登録されています。そちらを使いますか？（いいえ＝「${dispSchool(s)}」で新規登録へ進みます）`, useExisting => {
+      if (useExisting){ $("school").value = similar; schoolConfirmed = true; onSchoolSet(); }
+      else registerNewSchool(s, false);
+    });
+  } else {
+    showModal(`「${dispSchool(s)}」は学校リストにありません。${dispSchool(s)} で新規登録します。いいですか？`, ok => {
+      if (ok) registerNewSchool(s, false);
+      else $("school").value = "";
+    });
+  }
+});
+
+/* 新規学校の登録（GAS addSchool）。返却 status:'similar' の場合は類似校名を提示して確認し、
+   進める場合は force:true で再送する。 */
+async function registerNewSchool(name, force){
+  try {
+    const res = await callGas({ action: "addSchool", name, force: !!force });
+    if (res.status === "similar"){
+      showModal(`似た学校名「${dispSchool(res.similar)}」が既に登録されています。それでも「${dispSchool(name)}」を新規登録しますか？（いいえ＝「${dispSchool(res.similar)}」を使います）`, ok => {
+        if (ok) registerNewSchool(name, true);
+        else { $("school").value = res.similar; schoolConfirmed = true; onSchoolSet(); }
+      });
+      return;
+    }
+    if (res.status === "ok"){
+      if (!SCHOOLS.includes(name)) SCHOOLS.push(name);
+      if (!schoolObjects.some(o => o.name === name)) schoolObjects.push({ name, isNew: !res.existed });
+      schoolConfirmed = true; onSchoolSet();
+    } else {
+      alert(res.message || "学校の登録に失敗しました。");
+    }
+  } catch (err) { alert("通信エラー: " + err.message); }
+}
+
+function onSchoolSet(){
+  const s = $("school").value.trim();
+  const jukuInSchool = JUKU.filter(j => j.school === s);
+  $("juku-flag").classList.toggle("hidden", jukuInSchool.length === 0);
+  if (jukuInSchool.length) $("juku-flag").textContent = `塾相談者あり（${jukuInSchool.length}名）`;
+  $("katen-view").textContent = hasKaten(s) ? katenOf(s) : "対象外（0）";
+  recalc();
+}
+
+/* ---------- 生徒（学校で絞り込み） ---------- */
+attachAC($("student"), $("student-ac"),
+  q => {
+    const s = $("school").value.trim();
+    return JUKU.filter(j => j.school === s && matchText(j.name, q))
+               .map(j => ({label: `${j.name}（${j.juku || "塾不明"}）`, value: j.name, juku: j}));
+  },
+  it => { $("student").value = it.value; applyJukuPick(it.juku); });
+
+/* ---------- 塾相談リストとの連携 ----------
+   原則: 氏名は中学校が持ってきたデータ（＝入力した名前）が正。塾相談リストは参考。
+   候補を選ぶと塾名・相談ID・備考欄（自動分）が入るが、名前を書き換えた場合は
+   change（入力確定）時点で次のように振り分ける:
+   - 表記ゆれの範囲で一致 → 同一人物として連携を維持し「表記差異」フラグを立てる
+   - 同じ学校の別候補に一致 → その候補に連携し直す
+   - どれにも一致しない → ダイアログで「漢字違いの同一人物か」「別の生徒か」を選ばせる
+   備考欄は「自動分（スナップショット）＋当日追記分」を分けて管理し、連携の付け替えや
+   解除では追記分を消さない。 */
+let bikoAuto = "";            // 備考欄のうち塾相談から自動で入った部分
+let jukuSpellingDiff = false; // 塾相談リストと表記差異があるか
+
+function mergeBiko(oldAuto, current, newAuto){
+  let extra = "";
+  if (!oldAuto) extra = current;
+  else if (current === oldAuto) extra = "";
+  else if (current.startsWith(oldAuto)) extra = current.slice(oldAuto.length).replace(/^\n+/, "");
+  else extra = current; // 自動分が書き換えられている場合は全文を追記分として残す
+  return newAuto + (extra ? "\n" + extra : "");
+}
+function updateLinkChip(){
+  const chip = $("juku-link-chip");
+  if (!currentJuku){ chip.classList.add("hidden"); chip.textContent = ""; return; }
+  chip.classList.remove("hidden");
+  if (jukuSpellingDiff){
+    chip.style.color = "#b45309";
+    chip.textContent = `塾相談リストと連携中（表記差異あり：リストでは「${currentJuku.name}」）― 氏名は中学校のデータを正として記録します`;
+  } else {
+    chip.style.color = "#15803d";
+    chip.textContent = `塾相談リストと連携中：${currentJuku.name}${currentJuku.id ? "（相談ID：" + currentJuku.id + "）" : ""}`;
+  }
+}
+function applyJukuPick(j){
+  const newAuto = [j.note, j.hope ? "本人希望：" + j.hope : "", j.biko].filter(Boolean).join("\n");
+  $("biko").value = mergeBiko(bikoAuto, $("biko").value, newAuto);
+  bikoAuto = newAuto;
+  currentJuku = j;
+  jukuSpellingDiff = $("student").value.trim() !== "" && $("student").value.trim() !== j.name;
+  $("juku-name").value = [j.juku, j.room].filter(Boolean).join(" / ");
+  $("soudan-id").value = j.id || "";
+  if (j.sex){ const r = document.querySelector(`input[name=sex][value="${j.sex}"]`); if (r) r.checked = true; }
+  updateLinkChip(); recalc();
+}
+function clearJukuLink(){
+  const cur = $("biko").value;
+  $("biko").value = (bikoAuto && cur.startsWith(bikoAuto)) ? cur.slice(bikoAuto.length).replace(/^\n+/, "") : (cur === bikoAuto ? "" : cur);
+  bikoAuto = ""; currentJuku = null; jukuSpellingDiff = false;
+  $("juku-name").value = ""; $("soudan-id").value = "";
+  updateLinkChip(); recalc();
+}
+$("student").addEventListener("change", () => {
+  if (!currentJuku) return;
+  const name = $("student").value.trim();
+  if (!name){ clearJukuLink(); return; }
+  if (name === currentJuku.name){ jukuSpellingDiff = false; updateLinkChip(); return; }
+  // 表記ゆれの範囲で一致するなら同一人物として連携を維持
+  if (normalizeText(name) === normalizeText(currentJuku.name)){
+    jukuSpellingDiff = true; updateLinkChip(); recalc(); return;
+  }
+  // 同じ学校の別候補に一致するなら、その候補に連携し直す
+  const school = $("school").value.trim();
+  const other = JUKU.find(j => j.school === school && j !== currentJuku &&
+    (j.name === name || normalizeText(j.name) === normalizeText(name)));
+  if (other){ applyJukuPick(other); return; }
+  // どれにも一致しない: 漢字違いの同一人物か、別の生徒かを確認する
+  showModal(`「${name}」は塾相談リストにありません。先ほど選んだ「${currentJuku.name}」さんと同じ生徒（塾相談リスト側の漢字違い）として扱いますか？`, samePerson => {
+    if (samePerson){ jukuSpellingDiff = true; updateLinkChip(); recalc(); }
+    else clearJukuLink();
+  });
+});
+
+/* ---------- 内申点テーブル生成 ---------- */
+(function buildNaishin(){
+  document.querySelectorAll("#naishin-table tr[data-block]").forEach(tr => {
+    for (let i = 0; i < 9; i++){
+      const td = document.createElement("td");
+      const inp = document.createElement("input");
+      inp.type = "number"; inp.min = 1; inp.max = 5; inp.className = "ns-sub"; inp.inputMode = "numeric";
+      // 内申点は「1」「2」「3」「4」「5」「空欄」のみ。それ以外の入力は受け付けない
+      inp.addEventListener("input", () => { if (!/^[1-5]$/.test(inp.value)) inp.value = ""; recalc(); });
+      td.appendChild(inp); tr.appendChild(td);
+    }
+    const td5 = document.createElement("td"); td5.className = "ns-5"; td5.textContent = "―"; tr.appendChild(td5);
+    const td9 = document.createElement("td"); td9.className = "ns-9"; td9.textContent = "―"; tr.appendChild(td9);
+  });
+  document.querySelectorAll(".jt-total,.jt-avg").forEach(i => i.addEventListener("input", recalc));
+})();
+
+$("naishin-term2-toggle").addEventListener("change", () => {
+  $("naishin-term2-row").classList.toggle("hidden", !$("naishin-term2-toggle").checked);
+  recalc();
+});
+function naishinBlocks(){
+  const useTerm2 = $("naishin-term2-toggle").checked;
+  return [...document.querySelectorAll("#naishin-table tr[data-block]")]
+    .filter(tr => useTerm2 || tr.dataset.block !== "0")
+    .map(tr => {
+    const subs = [...tr.querySelectorAll(".ns-sub")].map(i => i.value === "" ? null : Number(i.value));
+    const five = subs.slice(0,5).every(v => v != null) ? subs.slice(0,5).reduce((a,b)=>a+b,0) : null;
+    const nine = subs.every(v => v != null) ? subs.reduce((a,b)=>a+b,0) : null;
+    tr.querySelector(".ns-5").textContent = five ?? "―";
+    tr.querySelector(".ns-9").textContent = nine ?? "―";
+    return { subs, five, nine, math: subs[2] };
+    });
+}
+function jitsuteSittings(){
+  return [...document.querySelectorAll("#jitsute-table tr[data-sit]")].map(tr => {
+    const total = tr.querySelector(".jt-total").value === "" ? null : Number(tr.querySelector(".jt-total").value);
+    const avg = tr.querySelector(".jt-avg").value === "" ? null : Number(tr.querySelector(".jt-avg").value);
+    const k = katenOf($("school").value.trim());
+    const diff = (total != null && avg != null) ? total - avg + k : null;
+    const raw = (total != null && avg != null) ? total - avg : null;
+    tr.querySelector(".jt-diff").textContent = diff ?? "―";
+    tr.querySelector(".jt-diff-raw").textContent = raw ?? "―";
+    return { total, avg, diff, raw };
+  });
+}
+
+/* ---------- 判定ロジック（Excelの基準を移植） ---------- */
+function judgeNaishin(blocks){
+  // 基準は「判定基準」シート（CRIT.naishin）を参照。片方のブロックでも満たせばOK。
+  const rules = CRIT.naishin.map(r => b =>
+    (b.five != null && b.five >= r.five && (r.mathMin == null || b.math >= r.mathMin)) ||
+    (r.nine != null && b.nine != null && b.nine >= r.nine));
+  const res = rules.map(r => blocks.some(b => r(b)) ? "〇" : (blocks.some(b => b.five != null) ? "×" : "―"));
+  const maxFive = Math.max(...blocks.map(b => b.five ?? -1));
+  const tt = [...CRIT.tokutaiNaishin].sort((a,b) => b.five - a.five).find(x => maxFive >= x.five);
+  return { res, tokutai: tt ? tt.label : "" };
+}
+function judgeJitsute(sits){
+  // コース合否判定は「加点あり」（合計－平均＋加点）、特待A/Bの判定は「加点なし」（合計－平均）で行う（KMP訂正 2026-12-05）
+  const res = CRIT.jitsute.map(c => sits.some(s => s.diff != null && s.diff >= c) ? "○" : (sits.some(s => s.diff != null) ? "×" : "―"));
+  const maxRaw = Math.max(...sits.map(s => s.raw ?? -999));
+  const tt = [...CRIT.tokutaiJitsute].sort((a,b) => b.raw - a.raw).find(x => maxRaw >= x.raw);
+  return { res, tokutai: tt ? tt.label : "" };
+}
+function judgeTable(el, res, tokutai){
+  let html = "<table>" + COURSES.map((c,i) => {
+    const v = res[i];
+    const cls = (v === "〇" || v === "○") ? "pass" : (v === "×" ? "fail" : "");
+    return `<tr><th style="text-align:left">${c}</th><td class="${cls}">${v}</td></tr>`;
+  }).join("") + "</table>";
+  if (tokutai) html += `<div class="tokutai">特待：${tokutai}</div>`;
+  el.innerHTML = html;
+}
+function recalc(){
+  const blocks = naishinBlocks();
+  const sits = jitsuteSittings();
+  const nj = judgeNaishin(blocks), jj = judgeJitsute(sits);
+  judgeTable($("judge-naishin"), nj.res, nj.tokutai);
+  judgeTable($("judge-jitsute"), jj.res, jj.tokutai);
+  // 塾相談
+  let html = "<table>" + COURSES.map((c,i) => {
+    const m = currentJuku ? currentJuku.marks[i] : false;
+    return `<tr><th style="text-align:left">${c}</th><td class="mark">${currentJuku ? (m ? "●" : "―") : "―"}</td></tr>`;
+  }).join("") + "</table>";
+  if (!currentJuku) html += `<div class="note" style="padding:4px 8px">塾相談リストにない生徒です</div>`;
+  $("judge-juku").innerHTML = html;
+  return { nj, jj };
+}
+
+/* ---------- 生徒データの収集 ---------- */
+function collectStudent(){
+  const { nj, jj } = recalc();
+  const blocks = naishinBlocks(), sits = jitsuteSittings();
+  const sex = document.querySelector("input[name=sex]:checked");
+  const shibo = document.querySelector("input[name=shibo]:checked");
+  return {
+    school: $("school").value.trim(),
+    name: $("student").value.trim(),
+    sex: sex ? sex.value : "",
+    shibo: shibo ? shibo.value : "",
+    jukuName: $("juku-name").value.trim(),
+    soudanId: $("soudan-id").value.trim(),
+    comment: $("biko").value,
+    biko: $("biko").value,
+    katen: katenOf($("school").value.trim()),
+    naishin: blocks.map(b => ({ subs: b.subs, five: b.five, nine: b.nine })),
+    jitsute: sits.map(s => ({ total: s.total, avg: s.avg, diff: s.diff, raw: s.raw, detail: null })),
+    judgeJuku: currentJuku ? currentJuku.marks : null,
+    jukuLinkedName: currentJuku ? currentJuku.name : "",
+    jukuSpellingDiff: jukuSpellingDiff,
+    judgeNaishin: nj.res, tokutaiNaishin: nj.tokutai,
+    judgeJitsute: jj.res, tokutaiJitsute: jj.tokutai,
+    attrs: { catholic: $("attr-catholic").checked, sibling: $("attr-sibling").checked, grad: $("attr-grad").checked },
+    final: { kangaku: $("final-kangaku").value, exe: $("final-exe").value, tokushin: $("final-tokushin").value },
+  };
+}
+function renderPending(){
+  $("pending-count").textContent = pending.length;
+  const t = $("pending-table");
+  t.querySelectorAll("tr.p-row").forEach(r => r.remove());
+  pending.forEach((p, i) => {
+    const tr = document.createElement("tr"); tr.className = "p-row";
+    const tokutai = p.tokutaiJitsute || p.tokutaiNaishin || "―";
+    tr.innerHTML = `<td>${esc(p.name)}</td><td>${esc(p.sex)}</td><td>${esc(p.shibo)}</td><td>${esc(p.final.kangaku)}</td><td>${esc(p.final.exe)}</td><td>${esc(p.final.tokushin)}</td><td>${esc(tokutai)}</td><td>${esc(p.biko || "")}</td>`;
+    const td = document.createElement("td");
+    const b = document.createElement("button"); b.className = "btn-sub"; b.textContent = "削除";
+    b.onclick = () => { pending.splice(i,1); renderPending(); };
+    td.appendChild(b); tr.appendChild(td); t.appendChild(tr);
+  });
+}
+
+/* ---------- 次の生徒 / 学校終了 ---------- */
+function clearStudentFields(keepAvg){
+  const avgs = [...document.querySelectorAll(".jt-avg")].map(i => i.value);
+  $("student").value = ""; $("juku-name").value = ""; $("soudan-id").value = ""; $("biko").value = "";
+  currentJuku = null; bikoAuto = ""; jukuSpellingDiff = false; updateLinkChip();
+  document.querySelectorAll(".ns-sub").forEach(i => i.value = "");
+  document.querySelectorAll(".jt-total").forEach(i => i.value = "");
+  if (keepAvg) [...document.querySelectorAll(".jt-avg")].forEach((el,i) => el.value = avgs[i]);
+  document.querySelectorAll("input[name=sex],input[name=shibo]").forEach(r => r.checked = false);
+  $("attr-catholic").checked = $("attr-sibling").checked = $("attr-grad").checked = false;
+  $("final-kangaku").value = $("final-exe").value = $("final-tokushin").value = "";
+  recalc(); $("student").focus();
+}
+function validateFinal(st){
+  const filled = [st.final.kangaku, st.final.exe, st.final.tokushin].filter(v => v);
+  if (filled.length >= 2){
+    alert("最終決定は一人につき1コースのみです。複数コースに入力されています。1つだけ残して他は「―」に戻してください。");
+    return false;
+  }
+  return true;
+}
+function nextStudent(){
+  const st = collectStudent();
+  if (!st.name){ alert("生徒氏名を入力してください。"); return; }
+  if (!st.school){ alert("中学校を先に入力してください。"); return; }
+  if (!validateFinal(st)) return;
+  pending.push(st); renderPending();
+  clearStudentFields(true);
+}
+function finishSchool(){
+  const st = collectStudent();
+  if (st.name && !validateFinal(st)) return;
+  const list = pending.slice();
+  if (st.name) list.push(st);
+  if (!list.length){ alert("入力済みの生徒がいません。"); return; }
+  if (!st.school && !list[0].school){ alert("中学校を入力してください。"); return; }
+  showModal(`「${dispSchool(list[0].school)}」の ${list.length} 名分を登録して、入力をすべてクリアします。いいですか？`, async ok => {
+    if (!ok) return;
+    try {
+      const res = await callGas({ action: "registerRecords", userId: sessionAuth.userId, records: list });
+      if (res.status !== "ok"){ alert(res.message || "登録に失敗しました。入力内容はそのまま残っています。"); return; }
+      pending = []; renderPending();
+      $("school").value = ""; schoolConfirmed = false;
+      $("juku-flag").classList.add("hidden"); $("katen-view").textContent = "―";
+      clearStudentFields(false);
+      document.querySelectorAll(".jt-avg").forEach(i => i.value = "");
+      recalc();
+      alert(`登録しました（連番 ${res.firstSeq} 〜 ${res.lastSeq}）。`);
+      $("school").focus();
+    } catch (err) { alert("通信エラー: " + err.message + "（入力内容はそのまま残っています）"); }
+  });
+}
+
+/* ---------- モード切替 ---------- */
+function showMode(m){
+  $("mode-input").classList.toggle("hidden", m !== "input");
+  $("mode-confirm").classList.toggle("hidden", m !== "confirm");
+  $("mode-admin").classList.toggle("hidden", m !== "admin");
+  $("tab-input").classList.toggle("active", m === "input");
+  $("tab-confirm").classList.toggle("active", m === "confirm");
+  $("tab-admin").classList.toggle("active", m === "admin");
+  if (m === "admin") renderAdmin();
+}
+
+/* ---------- 確認モード ---------- */
+attachAC($("confirm-school"), $("confirm-ac"),
+  q => allSchools().filter(s => matchText(s, q)).map(s => ({label: dispSchool(s), value: s})),
+  it => { $("confirm-school").value = it.value; loadConfirmList(it.value); });
+
+async function loadConfirmList(school){
+  $("confirm-list").innerHTML = "<p>読み込み中...</p>";
+  $("confirm-detail-card").classList.add("hidden");
+  confirmTarget = null;
+  try {
+    const res = await callGas({ action: "getRecordsBySchool", school });
+    if (res.status !== "ok"){ $("confirm-list").innerHTML = "<p>レコードを取得できませんでした。</p>"; return; }
+    confirmRecords = res.records || [];
+    renderConfirmList(school);
+  } catch (err) {
+    $("confirm-list").innerHTML = "<p>通信エラー: " + esc(err.message) + "</p>";
+  }
+}
+function renderConfirmList(school){
+  const el = $("confirm-list");
+  if (!confirmRecords.length){ el.innerHTML = "<p>この学校の登録レコードはありません。</p>"; return; }
+  el.innerHTML = `<table class="list-table"><tr><th>連番</th><th>氏名</th><th>性別</th><th>区分</th><th>関学</th><th>エグゼ</th><th>特進</th><th>登録日時</th><th></th></tr>` +
+    confirmRecords.map((x, i) => { const r = x.data || {};
+      return `<tr><td>${x.seq}</td><td>${esc(r.name)}</td><td>${esc(r.sex)}</td><td>${esc(r.shibo)}</td><td>${esc(r.final ? r.final.kangaku : "")}</td><td>${esc(r.final ? r.final.exe : "")}</td><td>${esc(r.final ? r.final.tokushin : "")}</td><td>${esc(fmtDate(x.registeredAt))}</td><td><button class="btn-sub cf-open-btn" data-i="${i}">詳細・訂正</button></td></tr>`;
+    }).join("") + "</table>";
+  el.querySelectorAll(".cf-open-btn").forEach(b => b.addEventListener("click", () => openConfirm(Number(b.dataset.i))));
+}
+function openConfirm(idx){
+  confirmTarget = idx;
+  const r = confirmRecords[idx].data;
+  confirmBase = (r.jitsute || []).map(s => ({ total: s ? s.total : null, avg: s ? s.avg : null }));
+  while (confirmBase.length < 3) confirmBase.push({ total: null, avg: null });
+  $("confirm-detail-card").classList.remove("hidden");
+  $("confirm-student-name").textContent = `${r.name}（${dispSchool(r.school)}）`;
+  $("confirm-detail").innerHTML = `
+    <div class="row">
+      <div><label>氏名</label><input type="text" id="cf-name" value="${esc(r.name)}"></div>
+      <div><label>性別</label><select id="cf-sex"><option ${r.sex==="男"?"selected":""}>男</option><option ${r.sex==="女"?"selected":""}>女</option></select></div>
+      <div><label>区分</label><select id="cf-shibo"><option ${r.shibo==="専願"?"selected":""}>専願</option><option ${r.shibo==="併願"?"selected":""}>併願</option></select></div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <div><label>最終決定：関学</label><select id="cf-kangaku">${["","〇","当日次第"].map(v=>`<option value="${v}" ${r.final && r.final.kangaku===v?"selected":""}>${v || "―"}</option>`).join("")}</select></div>
+      <div><label>最終決定：エグゼ</label><select id="cf-exe">${["","〇","当日次第"].map(v=>`<option value="${v}" ${r.final && r.final.exe===v?"selected":""}>${v || "―"}</option>`).join("")}</select></div>
+      <div><label>最終決定：特進</label><select id="cf-tokushin">${["","〇","当日次第"].map(v=>`<option value="${v}" ${r.final && r.final.tokushin===v?"selected":""}>${v || "―"}</option>`).join("")}</select></div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <div><label>備考欄</label><textarea id="cf-biko" rows="2">${esc(r.biko || r.comment || "")}</textarea></div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <div>
+        <label>属性</label>
+        <div class="radio-line">
+          <label><input type="checkbox" id="cf-attr-catholic" ${r.attrs && r.attrs.catholic ? "checked" : ""}> カトリック</label>
+          <label><input type="checkbox" id="cf-attr-sibling" ${r.attrs && r.attrs.sibling ? "checked" : ""}> 兄弟</label>
+          <label><input type="checkbox" id="cf-attr-grad" ${r.attrs && r.attrs.grad ? "checked" : ""}> 卒業生</label>
+        </div>
+      </div>
+    </div>
+    <p style="margin-top:8px">実力テスト（入力済み）：${(r.jitsute || []).map((s, i) => s && s.total != null ? `${i+1}回目 合計${s.total}／平均${s.avg}` : "").filter(Boolean).join("　") || "未入力"}</p>
+    <p style="margin-top:4px">現在の実力テスト判定：${(r.judgeJitsute || []).join(" / ")}${r.tokutaiJitsute ? "　特待：" + esc(r.tokutaiJitsute) : ""}</p>`;
+  // 詳細テーブル（3回 × 5教科 得点/平均）
+  const subs = ["国語","社会","数学","理科","英語"];
+  let html = "";
+  for (let s = 0; s < 3; s++){
+    const det = (r.jitsute && r.jitsute[s] && r.jitsute[s].detail) || { scores: [null,null,null,null,null], avgs: [null,null,null,null,null] };
+    html += `<table class="detail-sub" style="margin-bottom:10px"><tr><th>${s+1}回目</th>${subs.map(x=>`<th>${x}</th>`).join("")}<th>合計</th></tr>`;
+    html += `<tr><th>得点</th>${det.scores.map((v,k)=>`<td><input type="number" class="cf-score" data-sit="${s}" data-k="${k}" value="${v ?? ""}"></td>`).join("")}<td class="cf-total" data-sit="${s}">―</td></tr>`;
+    html += `<tr><th>平均点</th>${det.avgs.map((v,k)=>`<td><input type="number" class="cf-avg" data-sit="${s}" data-k="${k}" value="${v ?? ""}"></td>`).join("")}<td class="cf-avgtotal" data-sit="${s}">―</td></tr></table>`;
+  }
+  $("confirm-jitsute-detail").innerHTML = html;
+  document.querySelectorAll(".cf-score,.cf-avg").forEach(i => i.addEventListener("input", refreshConfirmTotals));
+  refreshConfirmTotals();
+}
+function refreshConfirmTotals(){
+  for (let s = 0; s < 3; s++){
+    const sum = cls => [...document.querySelectorAll(`.${cls}[data-sit="${s}"]`)].reduce((a,i) => a + (i.value === "" ? 0 : Number(i.value)), 0);
+    const any = cls => [...document.querySelectorAll(`.${cls}[data-sit="${s}"]`)].some(i => i.value !== "");
+    const base = confirmBase[s] || {};
+    document.querySelector(`.cf-total[data-sit="${s}"]`).textContent = any("cf-score") ? sum("cf-score") : (base.total != null ? base.total : "―");
+    document.querySelector(`.cf-avgtotal[data-sit="${s}"]`).textContent = any("cf-avg") ? sum("cf-avg") : (base.avg != null ? base.avg : "―");
+  }
+}
+async function saveConfirm(){
+  if (confirmTarget == null) return;
+  const finals = [$("cf-kangaku").value, $("cf-exe").value, $("cf-tokushin").value].filter(v => v);
+  if (finals.length >= 2){ alert("最終決定は一人につき1コースのみです。1つだけ残して他は空に戻してください。"); return; }
+  const rec = confirmRecords[confirmTarget];
+  const r = rec.data;
+  r.name = $("cf-name").value; r.sex = $("cf-sex").value; r.shibo = $("cf-shibo").value;
+  r.biko = $("cf-biko").value; r.comment = r.biko;
+  r.attrs = { catholic: $("cf-attr-catholic").checked, sibling: $("cf-attr-sibling").checked, grad: $("cf-attr-grad").checked };
+  r.final = { kangaku: $("cf-kangaku").value, exe: $("cf-exe").value, tokushin: $("cf-tokushin").value };
+  if (!Array.isArray(r.jitsute)) r.jitsute = [];
+  for (let s = 0; s < 3; s++){
+    const get = cls => [...document.querySelectorAll(`.${cls}[data-sit="${s}"]`)].map(i => i.value === "" ? null : Number(i.value));
+    const scores = get("cf-score"), avgs = get("cf-avg");
+    if (scores.some(v => v != null) || avgs.some(v => v != null)){
+      const total = scores.reduce((a,v)=>a+(v||0),0), avg = avgs.reduce((a,v)=>a+(v||0),0);
+      r.jitsute[s] = { total, avg, diff: total - avg + (r.katen || 0), raw: total - avg, detail: { scores, avgs } };
+    }
+  }
+  const jj = judgeJitsute(r.jitsute.map(x => x ? { diff: x.diff, raw: x.raw } : { diff: null, raw: null }));
+  r.judgeJitsute = jj.res; r.tokutaiJitsute = jj.tokutai;
+  try {
+    const res = await callGas({ action: "updateRecord", seq: rec.seq, data: r });
+    if (res.status !== "ok"){ alert(res.message || "保存に失敗しました。"); return; }
+    alert("保存しました。実力テスト判定を再計算しました。");
+    const school = r.school, idx = confirmTarget;
+    await loadConfirmList(school);
+    if (confirmRecords[idx]) openConfirm(idx);
+  } catch (err) { alert("通信エラー: " + err.message); }
+}
+
+/* ---------- 管理・設定 ---------- */
+$("katen-search").addEventListener("input", renderKatenList);
+$("school-search").addEventListener("input", renderSchoolList);
+$("school-filter").addEventListener("change", renderSchoolList);
+
+async function renderAdmin(){
+  $("admin-stats").innerHTML = "<p>読み込み中...</p>";
+  try {
+    const [st, sc, sm] = await Promise.all([
+      callGas({ action: "getSettings", userId: sessionAuth.userId }),
+      callGas({ action: "getSchools", userId: sessionAuth.userId }),
+      callGas({ action: "getSummary", userId: sessionAuth.userId })
+    ]);
+    if (st.status === "ok"){
+      CRIT = st.criteria;
+      adminCanEdit = !!st.canEdit;
+      jukuCount = st.jukuCount || 0;
+      if (Array.isArray(st.katenList)) katenMap = new Map(st.katenList);
+    } else {
+      adminCanEdit = !!(sessionAuth.permissions && sessionAuth.permissions.canManageSettings);
+    }
+    if (sc.status === "ok") schoolObjects = sc.schools || [];
+    summaryData = (sm.status === "ok") ? sm : null;
+  } catch (err) {
+    adminCanEdit = !!(sessionAuth.permissions && sessionAuth.permissions.canManageSettings);
+    $("admin-stats").innerHTML = "<p>読み込みエラー: " + esc(err.message) + "</p>";
+  }
+  renderCriteriaEditor(); renderKatenList(); renderSchoolList(); renderAdminStats(); renderAdminSummary();
+  applyReadonly();
+}
+/* 閲覧モード: 編集権限がない（user）場合は、検索・絞り込み以外の入力欄と保存ボタンを無効化する */
+function applyReadonly(){
+  const ro = !adminCanEdit;
+  document.querySelectorAll("#admin-body input, #admin-body textarea, #admin-body select, #admin-body button").forEach(el => {
+    el.disabled = ro && !el.hasAttribute("data-view-ok");
+  });
+}
+function renderCriteriaEditor(){
+  const num = (v, cls, i, f) => `<input type="number" class="${cls}" data-i="${i}" data-f="${f}" value="${v ?? ""}" style="width:64px">`;
+  let html = `<table class="crit-table"><tr><th>コース</th><th>内申：５教科</th><th>内申：９教科</th><th>内申：数学最低</th><th>実テ基準</th></tr>`;
+  COURSES.forEach((c, i) => {
+    const r = CRIT.naishin[i];
+    html += `<tr><th style="text-align:left">${c}</th><td>${num(r.five,"crit-in",i,"five")}</td><td>${num(r.nine,"crit-in",i,"nine")}</td><td>${num(r.mathMin,"crit-in",i,"mathMin")}</td><td>${num(CRIT.jitsute[i],"crit-jt",i,"")}</td></tr>`;
+  });
+  html += `</table>
+  <h3 style="color:#166534;margin:12px 0 4px">特待（内申点）</h3>
+  <table class="crit-table"><tr><th>５教科基準</th><th>名称</th></tr>` +
+    CRIT.tokutaiNaishin.map((a,i) => `<tr><td>${num(a.five,"crit-tn",i,"five")}</td><td><input type="text" class="crit-tn-label" data-i="${i}" value="${esc(a.label)}" style="width:130px"></td></tr>`).join("") +
+  `</table>
+  <h3 style="color:#166534;margin:12px 0 4px">特待（実力テスト）※加点なし（合計－平均）で判定</h3>
+  <table class="crit-table"><tr><th>加点なし基準</th><th>名称</th></tr>` +
+    CRIT.tokutaiJitsute.map((b,i) => `<tr><td>${num(b.raw,"crit-tj",i,"raw")}</td><td><input type="text" class="crit-tj-label" data-i="${i}" value="${esc(b.label)}" style="width:130px"></td></tr>`).join("") +
+  `</table>`;
+  $("criteria-editor").innerHTML = html;
+}
+function readCriteriaEditor(){
+  document.querySelectorAll(".crit-in").forEach(el => {
+    const r = CRIT.naishin[Number(el.dataset.i)];
+    r[el.dataset.f] = el.value === "" ? null : Number(el.value);
+  });
+  document.querySelectorAll(".crit-jt").forEach(el => { CRIT.jitsute[Number(el.dataset.i)] = Number(el.value); });
+  document.querySelectorAll(".crit-tn").forEach(el => { CRIT.tokutaiNaishin[Number(el.dataset.i)].five = Number(el.value); });
+  document.querySelectorAll(".crit-tn-label").forEach(el => { CRIT.tokutaiNaishin[Number(el.dataset.i)].label = el.value; });
+  document.querySelectorAll(".crit-tj").forEach(el => { CRIT.tokutaiJitsute[Number(el.dataset.i)].raw = Number(el.value); });
+  document.querySelectorAll(".crit-tj-label").forEach(el => { CRIT.tokutaiJitsute[Number(el.dataset.i)].label = el.value; });
+}
+async function saveCriteria(){
+  readCriteriaEditor();
+  try {
+    const res = await callGas({ action: "saveCriteria", userId: sessionAuth.userId, criteria: CRIT });
+    if (res.status !== "ok"){ alert(res.message || "判定基準の保存に失敗しました。"); return; }
+    recalc(); alert("判定基準を保存しました。入力モードの判定に反映されています。");
+  } catch (err) { alert("通信エラー: " + err.message); }
+}
+function resetCriteria(){
+  showModal("判定基準を初期値に戻して保存します。いいですか？", async ok => {
+    if (!ok) return;
+    CRIT = JSON.parse(JSON.stringify(DEFAULT_CRITERIA));
+    try {
+      const res = await callGas({ action: "saveCriteria", userId: sessionAuth.userId, criteria: CRIT });
+      if (res.status !== "ok"){ alert(res.message || "判定基準の保存に失敗しました。"); return; }
+      renderCriteriaEditor(); applyReadonly(); recalc();
+      alert("判定基準を初期値に戻しました。");
+    } catch (err) { alert("通信エラー: " + err.message); }
+  });
+}
+function renderKatenList(){
+  const q = $("katen-search").value.trim();
+  const rows = [...katenMap.entries()].filter(([s]) => !q || matchText(s, q)).slice(0, 100);
+  $("katen-list").innerHTML = `<table class="list-table"><tr><th>学校名</th><th>加点</th><th></th></tr>` +
+    rows.map(([s, v]) => `<tr><td>${esc(dispSchool(s))}</td><td><input type="number" class="katen-edit" data-school="${esc(s)}" value="${v}" style="width:70px"></td><td><button class="btn-sub katen-save-btn">保存</button></td></tr>`).join("") +
+    `</table><p class="note">${q ? "検索結果" : "先頭100校"}を表示中（全${katenMap.size}校）</p>`;
+  $("katen-list").querySelectorAll(".katen-save-btn").forEach((b, i) => b.addEventListener("click", () => saveKatenRow(rows[i][0])));
+  applyReadonly();
+}
+async function saveKatenRow(school){
+  const el = [...document.querySelectorAll(".katen-edit")].find(e => e.dataset.school === school);
+  if (!el) return;
+  katenMap.set(school, Number(el.value));
+  try {
+    const res = await callGas({ action: "saveKatenList", userId: sessionAuth.userId, katenList: [...katenMap.entries()] });
+    if (res.status !== "ok"){ alert(res.message || "加点の保存に失敗しました。"); return; }
+    onSchoolSet(); alert(`「${dispSchool(school)}」の加点を ${el.value} に保存しました。`);
+  } catch (err) { alert("通信エラー: " + err.message); }
+}
+function renderSchoolList(){
+  const q = $("school-search").value.trim();
+  const onlyNew = $("school-filter").value === "new";
+  const rows = schoolObjects
+    .filter(x => (!onlyNew || x.isNew) && (!q || matchText(x.name, q)))
+    .slice(0, 100);
+  const newCount = schoolObjects.filter(x => x.isNew).length;
+  $("school-list").innerHTML = `<table class="list-table"><tr><th>学校名</th><th>区分</th><th>学校名の編集</th><th></th></tr>` +
+    rows.map(x => `<tr><td>${esc(dispSchool(x.name))}</td><td>${x.isNew ? '<b style="color:#b91c1c">新規</b>' : "既存"}</td><td><input type="text" class="school-edit" data-old="${esc(x.name)}" value="${esc(x.name)}" style="width:220px"></td><td><button class="btn-sub school-save-btn">保存</button></td></tr>`).join("") +
+    `</table><p class="note">${onlyNew ? "新規登録のみ" : "すべて"}：${rows.length}校を表示中（学校リスト全${schoolObjects.length}校、新規登録 ${newCount}校）</p>`;
+  $("school-list").querySelectorAll(".school-save-btn").forEach((b, i) => b.addEventListener("click", () => renameSchool(rows[i].name)));
+  applyReadonly();
+}
+async function renameSchool(oldName){
+  const el = [...document.querySelectorAll(".school-edit")].find(e => e.dataset.old === oldName);
+  if (!el) return;
+  const newName = el.value.trim();
+  if (!newName){ alert("学校名が空です。"); return; }
+  if (newName === oldName){ alert("学校名は変更されていません。"); return; }
+  if (allSchools().includes(newName)){ alert("その学校名は既に学校リストにあります。"); return; }
+  const similar = allSchools().find(x => x !== oldName && normalizeText(x) === normalizeText(newName));
+  if (similar && !confirm(`表記ゆれで似た学校名「${dispSchool(similar)}」があります。それでも「${dispSchool(newName)}」に変更しますか？`)) return;
+  try {
+    const res = await callGas({ action: "renameSchool", userId: sessionAuth.userId, oldName, newName });
+    if (res.status !== "ok"){ alert(res.message || "学校名の変更に失敗しました。"); return; }
+    // ローカル側の表示も追随させる（サーバー側では記録JSON・塾相談listも追随済み）
+    SCHOOLS = SCHOOLS.map(s => s === oldName ? newName : s);
+    schoolObjects = schoolObjects.map(o => o.name === oldName ? { ...o, name: newName } : o);
+    pending.forEach(r => { if (r.school === oldName) r.school = newName; });
+    JUKU.forEach(j => { if (j.school === oldName) j.school = newName; });
+    if (katenMap.has(oldName)){ katenMap.set(newName, katenMap.get(oldName)); katenMap.delete(oldName); }
+    if ($("school").value.trim() === oldName){ $("school").value = newName; onSchoolSet(); }
+    renderSchoolList(); renderAdminStats(); renderKatenList();
+    alert(`「${dispSchool(oldName)}」を「${dispSchool(newName)}」に変更しました（登録済みレコード ${res.fixedRecords ?? 0} 件も追随しました）。`);
+  } catch (err) { alert("通信エラー: " + err.message); }
+}
+function renderAdminStats(){
+  const newCount = schoolObjects.filter(x => x.isNew).length;
+  $("admin-stats").innerHTML = `<p>学校リスト：<b>${schoolObjects.length}</b>校（うち新規登録 ${newCount}校）／ 塾相談リスト：<b>${jukuCount || JUKU.length}</b>件／ 加点リスト：<b>${katenMap.size}</b>校</p>`;
+}
+function renderAdminSummary(){
+  const el = $("admin-summary");
+  const sm = summaryData;
+  if (!sm){ el.innerHTML = "<p>集計を取得できませんでした。</p>"; return; }
+  if (!sm.total){ el.innerHTML = "<p>登録済みレコードはまだありません。</p>"; return; }
+  const cell = c => c ? `${c.total}名（男${c.male} 女${c.female}）` : "0名（男0 女0）";
+  const pv = sm.pivot || {};
+  const sub = pv.subtotal || {};
+  let html = `<p style="font-size:15px">専願（最終決定＝〇） <b>${sub.sen ? sub.sen.total : 0}</b>名${sub.sen ? `（うち男${sub.sen.male} 女${sub.sen.female}）` : ""}<br>併願（最終決定＝〇） <b>${sub.hei ? sub.hei.total : 0}</b>名${sub.hei ? `（うち男${sub.hei.male} 女${sub.hei.female}）` : ""}</p>`;
+  // コース別ピボット（行=コース、列=専願/併願、セルは最終決定＝〇の人数＋男女内訳）
+  const courses = [["関学", "kangaku"], ["エグゼ", "exe"], ["特進", "tokushin"]];
+  html += `<h3 style="color:#166534">コース別の内訳（最終決定＝〇）</h3>
+  <table class="list-table"><tr><th>コース</th><th>専願</th><th>併願</th><th>小計</th></tr>` +
+    courses.map(([label, key]) => { const p = pv[key] || {};
+      return `<tr><th style="text-align:left">${label}</th><td>${cell(p.sen)}</td><td>${cell(p.hei)}</td><td><b>${cell(p.subtotal)}</b></td></tr>`;
+    }).join("") +
+    `<tr><th style="text-align:left">小計</th><td><b>${cell(sub.sen)}</b></td><td><b>${cell(sub.hei)}</b></td><td><b>${cell(sub.grand)}</b></td></tr></table>`;
+  const diffs = Array.isArray(sm.spellingDiff) ? sm.spellingDiff : [];
+  if (diffs.length){
+    html += `<h3 style="color:#166534;margin-top:12px">塾相談リストとの表記差異（塾側への確認用）</h3><table class="list-table"><tr><th>学校名</th><th>記録した氏名（中学校データ）</th><th>塾相談リストの表記</th></tr>` +
+      diffs.map(d => `<tr><td>${esc(dispSchool(d.school || ""))}</td><td>${esc(d.name)}</td><td>${esc(d.jukuName || "")}</td></tr>`).join("") + `</table>`;
+  }
+  const bySchool = sm.bySchool || {};
+  html += `<h3 style="color:#166534;margin-top:12px">学校別</h3><table class="list-table"><tr><th>学校名</th><th>人数</th></tr>` +
+    Object.entries(bySchool).map(([s, n]) => `<tr><td>${esc(dispSchool(s))}</td><td>${n}</td></tr>`).join("") +
+    `</table><p style="margin-top:8px">登録総数 ${sm.total}名</p>`;
+  el.innerHTML = html;
+}
+
+/* ---------- 初期化 ---------- */
+recalc(); renderPending();
+if (loadSession()) setupPortalAfterLogin();
+else showScreen("login");
+</script>
+</body>
+</html>

@@ -1,0 +1,361 @@
+/******************************************************
+* 広報募集部ポータルくん v1.0.0 GAS（骨子）
+* - 認証: 共通ユーザーマスター（G列=広報募集部権限）
+*   権限は admin / kouhou / user（空欄は user 扱い）
+*   - admin : すべて可（ユーザー編集含む）
+*   - kouhou: 塾相談リスト・加点リスト・判定基準・学校リスト・集計 の参照/編集可
+*   - user  : 事前相談の入力・確認に加え、管理・設定の「閲覧のみ」可
+*             （判定基準・加点リスト・学校リスト・集計は見られるが、編集はできない。
+*              編集系アクションはサーバー側でも kouhou 以上に制限する）
+* - 判定基準と加点は、データ用スプレッドシートの別シート「判定基準」「加点リスト」に置き、
+*   クライアントは getMasterData / getSettings で受け取って参照する（コードに固定しない）
+* - 事前相談くんの登録は LockService で直列化し、連番の重複・行の競合を防ぐ
+* - 登録と同時にバックアップシートへも追記する（二重保存）
+* データ用スプレッドシートのタブ:
+* 塾相談list / 学校リスト / 加点リスト / 判定基準 / 記録 / 記録バックアップ / カウンタ
+* （移行期の互換: 学校リストが無ければ「中学list」、加点リストが無ければ「加点対象校」を読む）
+******************************************************/
+const MASTER_ID = '13JBfr-KKv5CIDzYJ0TfyL_OkPjNspNqlf90FMXQbpTA'; // 共通ユーザーマスター
+const DATA_ID = '1370hL35YNMJBLyuCz8Fkwzgg9dAMrmKBJ4lRMFHMgFk'; // 事前相談くんデータ
+const MASTER_SHEET = 'ユーザーマスター';
+
+/* 判定基準シートが無い場合の初期値（Excelの現行基準）。シートがあればそちらが優先。 */
+const DEFAULT_CRITERIA = {
+  naishin: [
+    { five: 22, nine: null, mathMin: 4 },
+    { five: 20, nine: null, mathMin: null },
+    { five: 15, nine: 27, mathMin: null },
+    { five: 23, nine: null, mathMin: 4 },
+    { five: 21, nine: null, mathMin: null },
+    { five: 16, nine: 28, mathMin: null }
+  ],
+  jitsute: [100, 75, 1, 110, 85, 25],
+  tokutaiNaishin: [
+    { five: 23, label: 'C特待KG' },
+    { five: 22, label: 'C特待エグゼ' }
+  ],
+  tokutaiJitsute: [
+    { raw: 130, label: '特待A：10万' },
+    { raw: 120, label: '特待B：5万' }
+  ]
+};
+
+function doPost(e) {
+  const body = JSON.parse(e.postData.contents);
+  const fn = { login, changePassword, getUsers, saveUsers,
+    getMasterData, registerRecords, getRecordsBySchool, updateRecord, addSchool,
+    getSettings, saveCriteria, saveKatenList, getJukuList, getSummary, getSchools, renameSchool }[body.action];
+  if (!fn) return out({ status: 'error', message: 'unknown action' });
+  try { return out(fn(body)); }
+  catch (err) { return out({ status: 'error', message: String(err) }); }
+}
+function out(obj) { return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON); }
+
+function masterRows() {
+  const sh = SpreadsheetApp.openById(MASTER_ID).getSheetByName(MASTER_SHEET);
+  return sh.getDataRange().getValues(); // 0行目=ヘッダ
+}
+function findUser(rows, userId) { return rows.findIndex(r => r[0] === userId); }
+function roleOf(userId) {
+  const rows = masterRows(); const i = findUser(rows, userId);
+  if (i < 0) return null;
+  return rows[i][6] || 'user'; // G列（広報募集部権限）、空欄は user
+}
+function isKouhouOrAdmin(userId) { const r = roleOf(userId); return r === 'admin' || r === 'kouhou'; }
+
+function login({ userId, password }) {
+  const rows = masterRows(); const i = findUser(rows, userId);
+  if (i < 0 || rows[i][1] !== password) return { status: 'error', message: 'IDまたはパスワードが違います' };
+  const role = rows[i][6] || 'user'; // G列
+  return { status: 'ok', teacherName: rows[i][2], role,
+    permissions: { koho: role, canEditUsers: role === 'admin', canManageSettings: role === 'admin' || role === 'kouhou' } };
+}
+function changePassword({ userId, newPassword }) {
+  const ss = SpreadsheetApp.openById(MASTER_ID);
+  const sh = ss.getSheetByName(MASTER_SHEET); const rows = masterRows();
+  const i = findUser(rows, userId); if (i < 0) return { status: 'error' };
+  sh.getRange(i + 1, 2).setValue(newPassword);
+  return { status: 'ok' };
+}
+function getUsers({ userId }) {
+  const rows = masterRows(); const i = findUser(rows, userId);
+  const isAdmin = i >= 0 && rows[i][6] === 'admin';
+  if (!isAdmin) return { status: 'error', message: '権限がありません' };
+  return { status: 'ok', canEdit: true,
+    users: rows.slice(1).map(r => ({ userId: r[0], password: r[1], name: r[2], kohoRole: r[6] || '' })) };
+}
+function saveUsers({ userId, users }) {
+  const rows = masterRows(); const i = findUser(rows, userId);
+  if (i < 0 || rows[i][6] !== 'admin') return { status: 'error', message: '権限がありません' };
+  const sh = SpreadsheetApp.openById(MASTER_ID).getSheetByName(MASTER_SHEET);
+  // 権限値として admin / kouhou / user / 空欄 を想定（広報募集部権限=G列のみ更新）
+  users.forEach(u => { const j = findUser(rows, u.userId); if (j >= 0) sh.getRange(j + 1, 7).setValue(u.kohoRole); });
+  return { status: 'ok' };
+}
+
+/* ---------- 事前相談くん ---------- */
+function dataSS() { return SpreadsheetApp.openById(DATA_ID); }
+function sheetOr(ss, names) { // 最初に見つかったシートを返す（新名→旧名の順で互換）
+  for (const n of names) { const sh = ss.getSheetByName(n); if (sh) return sh; }
+  return null;
+}
+
+/* 「判定基準」シート: A=キー, B=値, C=ラベル のキー値形式
+   キー例: naishin_0_five / naishin_0_nine / naishin_0_math / jitsute_0 /
+          tokutai_naishin_0_five / tokutai_naishin_0_label /
+          tokutai_jitsute_0_raw  / tokutai_jitsute_0_label（実テ特待は加点なし値で判定。コース合否は加点あり） */
+function readCriteria(ss) {
+  const sh = ss.getSheetByName('判定基準');
+  if (!sh) return JSON.parse(JSON.stringify(DEFAULT_CRITERIA));
+  const kv = {};
+  sh.getDataRange().getValues().slice(1).forEach(r => { if (r[0]) kv[r[0]] = { value: r[1], label: r[2] }; });
+  const num = k => (kv[k] && kv[k].value !== '' && kv[k].value != null) ? Number(kv[k].value) : null;
+  const crit = JSON.parse(JSON.stringify(DEFAULT_CRITERIA));
+  for (let i = 0; i < 6; i++) {
+    if (kv['naishin_' + i + '_five']) crit.naishin[i] = { five: num('naishin_' + i + '_five'), nine: num('naishin_' + i + '_nine'), mathMin: num('naishin_' + i + '_math') };
+    if (kv['jitsute_' + i]) crit.jitsute[i] = num('jitsute_' + i);
+  }
+  crit.tokutaiNaishin = [0, 1].filter(i => kv['tokutai_naishin_' + i + '_five'])
+    .map(i => ({ five: num('tokutai_naishin_' + i + '_five'), label: (kv['tokutai_naishin_' + i + '_label'] || {}).label || '' }));
+  crit.tokutaiJitsute = [0, 1].filter(i => kv['tokutai_jitsute_' + i + '_raw'])
+    .map(i => ({ raw: num('tokutai_jitsute_' + i + '_raw'), label: (kv['tokutai_jitsute_' + i + '_label'] || {}).label || '' }));
+  return crit;
+}
+function criteriaToRows(crit) {
+  const rows = [['キー', '値', 'ラベル']];
+  crit.naishin.forEach((r, i) => {
+    rows.push(['naishin_' + i + '_five', r.five, ''], ['naishin_' + i + '_nine', r.nine, ''], ['naishin_' + i + '_math', r.mathMin, '']);
+  });
+  crit.jitsute.forEach((v, i) => rows.push(['jitsute_' + i, v, '']));
+  crit.tokutaiNaishin.forEach((r, i) => { rows.push(['tokutai_naishin_' + i + '_five', r.five, ''], ['tokutai_naishin_' + i + '_label', '', r.label]); });
+  crit.tokutaiJitsute.forEach((r, i) => { rows.push(['tokutai_jitsute_' + i + '_raw', r.raw, ''], ['tokutai_jitsute_' + i + '_label', '', r.label]); });
+  return rows;
+}
+function readKaten(ss) {
+  const sh = sheetOr(ss, ['加点リスト', '加点対象校']);
+  const katen = {}; const list = [];
+  if (sh) sh.getDataRange().getValues().slice(1).forEach(r => {
+    if (r[0] && r[1] !== '' && r[1] != null) { katen[r[0]] = Number(r[1]); list.push([r[0], Number(r[1])]); }
+  });
+  return { katen, list };
+}
+function readJuku(ss) {
+  return ss.getSheetByName('塾相談list').getDataRange().getValues().slice(1)
+    .filter(r => r[5]).map(r => ({ name: r[5], furigana: r[1], sex: r[10], school: r[21], juku: r[24], room: r[25],
+      note: r[39], id: r[40], marks: [42, 43, 44, 45, 46, 47].map(c => !!r[c - 1]), biko: r[47], hope: r[48] }));
+}
+
+function getMasterData() {
+  const ss = dataSS();
+  const schoolSh = sheetOr(ss, ['学校リスト', '中学list']);
+  const schools = schoolSh ? schoolSh.getDataRange().getValues().slice(1).map(r => r[0]).filter(String) : [];
+  const { katen, list } = readKaten(ss);
+  return { status: 'ok', schools, katen, katenList: list, criteria: readCriteria(ss), juku: readJuku(ss) };
+}
+
+/* ---------- kouhou / admin 用: 設定の参照・編集と集計 ---------- */
+function getSettings({ userId }) {
+  if (!roleOf(userId)) return { status: 'error', message: 'ログインが必要です' }; // 閲覧は全ロール可
+  const ss = dataSS();
+  const { list } = readKaten(ss);
+  return { status: 'ok', canEdit: isKouhouOrAdmin(userId), criteria: readCriteria(ss), katenList: list, schools: getSchoolObjects(ss), jukuCount: readJuku(ss).length };
+}
+function saveCriteria({ userId, criteria }) {
+  if (!isKouhouOrAdmin(userId)) return { status: 'error', message: '権限がありません' };
+  const ss = dataSS();
+  let sh = ss.getSheetByName('判定基準');
+  if (!sh) sh = ss.insertSheet('判定基準');
+  const rows = criteriaToRows(criteria);
+  sh.clearContents();
+  sh.getRange(1, 1, rows.length, 3).setValues(rows);
+  SpreadsheetApp.flush();
+  return { status: 'ok' };
+}
+function saveKatenList({ userId, katenList }) {
+  if (!isKouhouOrAdmin(userId)) return { status: 'error', message: '権限がありません' };
+  const ss = dataSS();
+  let sh = ss.getSheetByName('加点リスト');
+  if (!sh) sh = ss.insertSheet('加点リスト');
+  const rows = [['学校名', '加点']].concat(katenList);
+  sh.clearContents();
+  sh.getRange(1, 1, rows.length, 2).setValues(rows);
+  SpreadsheetApp.flush();
+  return { status: 'ok' };
+}
+function getJukuList({ userId }) {
+  if (!isKouhouOrAdmin(userId)) return { status: 'error', message: '権限がありません' };
+  return { status: 'ok', juku: readJuku(dataSS()) };
+}
+function getSummary({ userId }) {
+  if (!roleOf(userId)) return { status: 'error', message: 'ログインが必要です' }; // 集計の閲覧は全ロール可
+  const sh = dataSS().getSheetByName('記録');
+  const recs = sh.getDataRange().getValues().slice(1)
+    .map(r => { try { return JSON.parse(r[3] || '{}'); } catch (e) { return {}; } });
+  const bySchool = {};
+  recs.forEach(d => { if (d.school) bySchool[d.school] = (bySchool[d.school] || 0) + 1; });
+  const pass = key => recs.filter(d => d.final && d.final[key] === '〇').length; // 最終決定は「〇」「当日次第」の2種類のみ
+  // コース別ピボット（行=コース、列=専願/併願、各セルは人数＋男女内訳。最終決定＝〇を数える）
+  const cntCell = list => ({ total: list.length,
+    male: list.filter(d => d.sex === '男').length, female: list.filter(d => d.sex === '女').length });
+  const pivot = {};
+  ['kangaku', 'exe', 'tokushin'].forEach(key => {
+    const s = recs.filter(d => d.shibo === '専願' && d.final && d.final[key] === '〇');
+    const h = recs.filter(d => d.shibo === '併願' && d.final && d.final[key] === '〇');
+    pivot[key] = { sen: cntCell(s), hei: cntCell(h), subtotal: cntCell(s.concat(h)) };
+  });
+  const allS = ['kangaku', 'exe', 'tokushin'].flatMap(k => recs.filter(d => d.shibo === '専願' && d.final && d.final[k] === '〇'));
+  const allH = ['kangaku', 'exe', 'tokushin'].flatMap(k => recs.filter(d => d.shibo === '併願' && d.final && d.final[k] === '〇'));
+  pivot.subtotal = { sen: cntCell(allS), hei: cntCell(allH), grand: cntCell(allS.concat(allH)) }; // 最終決定は1人1コースのみなので重複なし
+  const spellingDiff = recs.filter(d => d.jukuSpellingDiff)
+    .map(d => ({ school: d.school, name: d.name, jukuName: d.jukuLinkedName || '' }));
+  return { status: 'ok', total: recs.length, bySchool, pivot, spellingDiff,
+    pass: { kangaku: pass('kangaku'), exe: pass('exe'), tokushin: pass('tokushin') } };
+}
+
+/* 登録：複数ブース同時利用でも競合しないよう、採番〜追記をロック内で一括処理する。
+   1回の「この学校は終了」で、その学校の全生徒を1ロックで登録する。 */
+function registerRecords({ userId, records }) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000); // 最大30秒待って直列化
+  try {
+    const ss = dataSS();
+    const main = ss.getSheetByName('記録');
+    const backup = ss.getSheetByName('記録バックアップ');
+    const counter = ss.getSheetByName('カウンタ');
+    let seq = Number(counter.getRange('A1').getValue() || 0);
+    const now = new Date();
+    const rows = records.map(rec => { seq++; return [seq, now, userId, JSON.stringify(rec)]; });
+    if (rows.length) {
+      main.getRange(main.getLastRow() + 1, 1, rows.length, 4).setValues(rows);
+      backup.getRange(backup.getLastRow() + 1, 1, rows.length, 4).setValues(rows); // 二重保存
+      counter.getRange('A1').setValue(seq);
+    }
+    SpreadsheetApp.flush();
+    return { status: 'ok', firstSeq: rows.length ? rows[0][0] : null, lastSeq: seq };
+  } finally { lock.releaseLock(); }
+}
+
+function getRecordsBySchool({ school }) {
+  const sh = dataSS().getSheetByName('記録');
+  return { status: 'ok', records: sh.getDataRange().getValues().slice(1)
+    .map(r => ({ seq: r[0], registeredAt: r[1], userId: r[2], data: JSON.parse(r[3] || '{}') }))
+    .filter(x => x.data.school === school) };
+}
+
+/* 訂正：連番で対象行を特定し、同じくロックしてから書き換える（バックアップにも訂正履歴を残す） */
+function updateRecord({ seq, data }) {
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const ss = dataSS(); const sh = ss.getSheetByName('記録');
+    const vals = sh.getDataRange().getValues();
+    const idx = vals.findIndex(r => r[0] === seq);
+    if (idx < 0) return { status: 'error', message: '対象レコードがありません' };
+    sh.getRange(idx + 1, 4).setValue(JSON.stringify(data));
+    ss.getSheetByName('記録バックアップ').appendRow([seq, new Date(), '訂正', JSON.stringify(data)]);
+    SpreadsheetApp.flush();
+    return { status: 'ok' };
+  } finally { lock.releaseLock(); }
+}
+
+/* 表記ゆれ正規化（検索・照合専用。保存データは元の表記のまま）:
+   異体字・旧字体を標準形に寄せ、空白・中点を除いて比較する */
+function normalizeKey_(s) {
+  const MAP = { '﨑': '崎', '斎': '斉', '齊': '斉', '邉': '辺', '邊': '辺', '髙': '高', '廣': '広', '澤': '沢', '瀧': '滝', '濱': '浜', '國': '国', '櫻': '桜', '榮': '栄', '藏': '蔵', '嶋': '島', '舘': '館', 'ヶ': 'ケ', 'ヵ': 'カ' };
+  return String(s || '').normalize('NFKC').split('').map(c => MAP[c] || c).join('').replace(/\s+/g, '').replace(/・/g, '');
+}
+function getSchoolObjects(ss) {
+  const sh = sheetOr(ss, ['学校リスト', '中学list']);
+  if (!sh) return [];
+  return sh.getDataRange().getValues().slice(1).filter(r => r[0])
+    .map(r => ({ name: r[0], isNew: r[4] === '新規', registeredAt: r[5] || null }));
+}
+function getSchools({ userId, onlyNew }) {
+  if (!roleOf(userId)) return { status: 'error', message: 'ログインが必要です' }; // 閲覧は全ロール可（改名は renameSchool で kouhou 以上）
+  const schools = getSchoolObjects(dataSS());
+  return { status: 'ok', schools: onlyNew ? schools.filter(s => s.isNew) : schools };
+}
+function addSchool({ name, force }) {
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const ss = dataSS();
+    let sh = sheetOr(ss, ['学校リスト', '中学list']);
+    if (!sh) sh = ss.insertSheet('学校リスト');
+    const names = sh.getDataRange().getValues().map(r => r[0]);
+    if (names.includes(name)) return { status: 'ok', existed: true };
+    // 表記ゆれで既存校と一致しそうなら、勝手に登録せずクライアントに確認させる
+    const similar = names.find(n => n && normalizeKey_(n) === normalizeKey_(name));
+    if (similar && !force) return { status: 'similar', similar };
+    sh.appendRow([name, '', '', '', '新規', new Date()]); // E列=登録区分, F列=登録日時
+    return { status: 'ok' };
+  } finally { lock.releaseLock(); }
+}
+
+/* 学校名の訂正（kouhou/admin）: 学校リストを直し、記録JSON・塾相談listの学校名も追随させる */
+function renameSchool({ userId, oldName, newName }) {
+  if (!isKouhouOrAdmin(userId)) return { status: 'error', message: '権限がありません' };
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const ss = dataSS();
+    const sh = sheetOr(ss, ['学校リスト', '中学list']);
+    if (!sh) return { status: 'error', message: '学校リストがありません' };
+    const vals = sh.getDataRange().getValues();
+    const idx = vals.findIndex(r => r[0] === oldName);
+    if (idx < 0) return { status: 'error', message: '対象の学校がありません' };
+    if (vals.some(r => r[0] === newName)) return { status: 'error', message: 'その学校名は既にあります' };
+    sh.getRange(idx + 1, 1).setValue(newName);
+    const rec = ss.getSheetByName('記録');
+    const rvals = rec.getDataRange().getValues();
+    let fixed = 0;
+    for (let i = 1; i < rvals.length; i++) {
+      try {
+        const d = JSON.parse(rvals[i][3] || '{}');
+        if (d.school === oldName) { d.school = newName; rec.getRange(i + 1, 4).setValue(JSON.stringify(d)); fixed++; }
+      } catch (e) { /* 壊れた行は触らない */ }
+    }
+    const juku = ss.getSheetByName('塾相談list');
+    const jvals = juku.getDataRange().getValues();
+    for (let i = 1; i < jvals.length; i++) {
+      if (jvals[i][21] === oldName) juku.getRange(i + 1, 22).setValue(newName);
+    }
+    ss.getSheetByName('記録バックアップ').appendRow(['学校名訂正', new Date(), userId, oldName + ' -> ' + newName]);
+    SpreadsheetApp.flush();
+    return { status: 'ok', fixedRecords: fixed };
+  } finally { lock.releaseLock(); }
+}
+
+/* 初期セットアップ（エディタから1回だけ手動実行想定）:
+   「判定基準」「加点リスト」シートが無ければ作り、判定基準には現行の初期値を入れる。
+   加点リストが空で旧「加点対象校」があれば、その内容を引き継ぐ。既存データは上書きしない。 */
+function setupSettingsSheets() {
+  const ss = dataSS();
+  if (!ss.getSheetByName('判定基準')) {
+    const sh = ss.insertSheet('判定基準');
+    const rows = criteriaToRows(DEFAULT_CRITERIA);
+    sh.getRange(1, 1, rows.length, 3).setValues(rows);
+  }
+  if (!ss.getSheetByName('加点リスト')) {
+    const sh = ss.insertSheet('加点リスト');
+    sh.appendRow(['学校名', '加点']);
+    const old = ss.getSheetByName('加点対象校');
+    if (old) old.getDataRange().getValues().slice(1).forEach(r => { if (r[0]) sh.appendRow([r[0], r[1]]); });
+  }
+  ['学校リスト', '塾相談list', '記録', '記録バックアップ', 'カウンタ'].forEach(n => {
+    if (!ss.getSheetByName(n)) ss.insertSheet(n);
+  });
+  ['記録', '記録バックアップ'].forEach(n => {
+    const sh = ss.getSheetByName(n);
+    if (sh.getLastRow() === 0) sh.appendRow(['連番', '登録日時', '登録者', 'データJSON']);
+  });
+  const counter = ss.getSheetByName('カウンタ');
+  if (counter.getRange('A1').getValue() === '') counter.getRange('A1').setValue(0);
+}
+
+/* 日次バックアップ（時間主導型トリガーで毎日1回想定）：
+   データ用スプレッドシート全体のコピーを「事前相談バックアップ」フォルダに日付付きで保存する */
+function dailyBackup() {
+  const file = DriveApp.getFileById(DATA_ID);
+  const folders = DriveApp.getFoldersByName('事前相談バックアップ');
+  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('事前相談バックアップ');
+  const stamp = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd');
+  file.makeCopy(`事前相談データ_${stamp}`, folder);
+}
