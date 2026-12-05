@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>広報募集部ポータルくん v1.2.0</title>
+<title>広報募集部ポータルくん v1.3.0</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📣</text></svg>">
 <style>
   * { box-sizing: border-box; }
@@ -121,7 +121,7 @@
 <header class="portal-header">
   <div class="brand-area">
     <h1 id="headerBrandTitle" title="ポータル画面へ戻る">📣 広報募集部ポータルくん</h1>
-    <span class="version-tag">v1.2.0</span>
+    <span class="version-tag">v1.3.0</span>
   </div>
   <div id="headerUserArea" class="user-info hidden">
     <button type="button" id="backToPortalBtn" class="btn-home hidden">🏠 ポータルへ</button>
@@ -210,7 +210,7 @@
      ======================================================== -->
 <div id="jizenView" class="container hidden">
   <div class="app-title-bar">
-    <h2>事前相談くん v1.2.0</h2>
+    <h2>事前相談くん v1.3.0</h2>
     <button type="button" class="btn-sub" onclick="showScreen('portal')">🏠 ポータルへ戻る</button>
   </div>
   <div id="jizen-status" class="status-msg"></div>
@@ -230,7 +230,7 @@
       <div class="row">
         <div style="flex:2" class="ac-wrap">
           <label>学校名（1文字から候補が出ます）</label>
-          <input type="text" id="school" autocomplete="off" placeholder="例：堺">
+          <input type="text" id="school" autocomplete="off" placeholder="例：津">
           <div class="ac-list hidden" id="school-ac"></div>
         </div>
         <div>
@@ -335,8 +335,9 @@
       <div class="row">
         <button class="btn btn-next" onclick="nextStudent()">次の生徒 ＞</button>
         <button class="btn btn-finish" onclick="finishSchool()">この学校は終了</button>
+        <button class="btn" style="background:#6b7280" onclick="allClearInput()">オールクリア</button>
       </div>
-      <p class="note">「次の生徒」：学校名と実力テストの平均点は残して、他の入力を消します。「この学校は終了」：確認のうえ、下のリスト全員分を登録して全て空欄にします。</p>
+      <p class="note">「次の生徒」：学校名と実力テストの平均点は残して、他の入力を消します。「この学校は終了」：確認のうえ、下のリスト全員分を登録して全て空欄にします。「オールクリア」：学校名も含めて入力中の内容をすべて消します（下の入力済みリストは消えません）。</p>
     </section>
 
     <section class="card">
@@ -360,10 +361,13 @@
     <section class="card hidden" id="confirm-detail-card">
       <h2>詳細・訂正：<span id="confirm-student-name"></span></h2>
       <div id="confirm-detail"></div>
+      <h3 style="color:#166534">内申点</h3>
+      <div id="confirm-naishin"></div>
       <h3 style="color:#166534">実力テスト詳細（各教科の点数と平均点）</h3>
       <div id="confirm-jitsute-detail"></div>
       <div class="row" style="margin-top:12px">
         <button class="btn btn-next" onclick="saveConfirm()">訂正を保存</button>
+        <button class="btn hidden" id="cf-delete-btn" style="background:#dc2626" onclick="deleteConfirmRecord()">この登録を削除する</button>
       </div>
       <p class="note">詳細を入力すると合計点・平均点が自動計算され、実力テスト判定も更新されます。</p>
     </section>
@@ -1240,6 +1244,18 @@ function batchIdOf(list){
   }
   return "b" + h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0") + "-" + list.length;
 }
+/* オールクリア: 学校名も含めて入力中の内容をすべて消す（入力済みリストは残す） */
+function allClearInput(){
+  if (!confirm("入力中の内容（学校名・生徒・内申点・実力テスト・最終決定など）をすべて消します。よろしいですか？\n※下の「入力済みリスト」は消えません。")) return;
+  $("school").value = ""; schoolConfirmed = false;
+  $("juku-flag").classList.add("hidden"); $("katen-view").textContent = "―";
+  $("naishin-term2-toggle").checked = false;
+  $("naishin-term2-row").classList.add("hidden");
+  clearStudentFields(false);
+  document.querySelectorAll(".jt-avg").forEach(i => i.value = "");
+  recalc();
+  $("school").focus();
+}
 function nextStudent(){
   const st = collectStudent();
   if (!st.name){ alert("生徒氏名を入力してください。"); return; }
@@ -1347,7 +1363,17 @@ function openConfirm(idx){
       </div>
     </div>
     <p style="margin-top:8px">実力テスト（入力済み）：${(r.jitsute || []).map((s, i) => s && s.total != null ? `${i+1}回目 合計${s.total}／平均${s.avg}` : "").filter(Boolean).join("　") || "未入力"}</p>
-    <p style="margin-top:4px">現在の実力テスト判定：${(r.judgeJitsute || []).join(" / ")}${r.tokutaiJitsute ? "　特待：" + esc(r.tokutaiJitsute) : ""}</p>`;
+    <div class="judge-grid" style="margin-top:8px">
+      <div class="judge"><h3>内申点判定</h3><div id="cf-judge-naishin"></div></div>
+      <div class="judge"><h3>実力テスト判定</h3><div id="cf-judge-jitsute"></div></div>
+    </div>`;
+  // 判定は保存済みの記号列ではなく、コース名つきで（現在の基準で）表示する
+  const cfNj = judgeNaishin(cfStoredBlocks(r));
+  judgeTable($("cf-judge-naishin"), cfNj.res, cfNj.tokutai);
+  const cfJj = judgeJitsute((r.jitsute || []).map(x => x ? { diff: x.diff, raw: x.raw } : { diff: null, raw: null }));
+  judgeTable($("cf-judge-jitsute"), cfJj.res, cfJj.tokutai);
+  buildConfirmNaishin(r);
+  $("cf-delete-btn").classList.toggle("hidden", !["kouhou", "admin"].includes(sessionAuth.role));
   // 詳細テーブル（3回 × 5教科 得点/平均）
   const subs = ["国語","社会","数学","理科","英語"];
   let html = "";
@@ -1370,6 +1396,73 @@ function refreshConfirmTotals(){
     document.querySelector(`.cf-avgtotal[data-sit="${s}"]`).textContent = any("cf-avg") ? sum("cf-avg") : (base.avg != null ? base.avg : "―");
   }
 }
+/* 確認モード：内申点の表示・編集（保存形式は入力モードと同じ {subs, five, nine} の配列。
+   2要素なら [2学期のみ, 1・2学期]、1要素なら [1・2学期]） */
+function cfStoredBlocks(r){
+  const arr = Array.isArray(r.naishin) ? r.naishin : [];
+  const norm = b => { const subs = (b && Array.isArray(b.subs) ? b.subs : []).slice(0, 9);
+    while (subs.length < 9) subs.push(null);
+    return { subs, five: b ? b.five : null, nine: b ? b.nine : null, math: subs[2] }; };
+  if (arr.length >= 2) return [norm(arr[0]), norm(arr[1])];
+  if (arr.length === 1) return [norm(null), norm(arr[0])];
+  return [norm(null), norm(null)];
+}
+function buildConfirmNaishin(r){
+  const blocks = cfStoredBlocks(r);
+  const subs9 = ["国語","社会","数学","理科","英語","音楽","美術","保体","技術"];
+  const term2Used = blocks[0].subs.some(v => v != null);
+  let h = `<label style="font-size:14px"><input type="checkbox" id="cf-term2-toggle" ${term2Used ? "checked" : ""}> 2学期のみ</label>`;
+  h += `<table class="detail-sub"><tr><th></th>${subs9.map(x => `<th>${x}</th>`).join("")}<th>５教科</th><th>９教科</th></tr>`;
+  [0, 1].forEach(bi => {
+    h += `<tr data-cf-block="${bi}" ${bi === 0 && !term2Used ? 'class="hidden"' : ""}><th>${bi === 0 ? "2学期のみ" : "1・2学期"}</th>` +
+      blocks[bi].subs.map((v, k) => `<td><input type="number" class="cf-ns-sub" data-b="${bi}" data-k="${k}" value="${v ?? ""}"></td>`).join("") +
+      `<td class="cf-ns-5" data-b="${bi}">―</td><td class="cf-ns-9" data-b="${bi}">―</td></tr>`;
+  });
+  h += `</table><p class="note">内申点は1〜5（または空欄）だけ入力できます。５教科・９教科は自動計算します。</p>`;
+  $("confirm-naishin").innerHTML = h;
+  $("cf-term2-toggle").addEventListener("change", () => {
+    document.querySelector('tr[data-cf-block="0"]').classList.toggle("hidden", !$("cf-term2-toggle").checked);
+  });
+  document.querySelectorAll(".cf-ns-sub").forEach(i => i.addEventListener("input", () => {
+    if (!/^[1-5]$/.test(i.value)) i.value = "";
+    refreshConfirmNaishinTotals();
+  }));
+  refreshConfirmNaishinTotals();
+}
+function refreshConfirmNaishinTotals(){
+  [0, 1].forEach(bi => {
+    const subs = [...document.querySelectorAll(`.cf-ns-sub[data-b="${bi}"]`)].map(i => i.value === "" ? null : Number(i.value));
+    const five = subs.slice(0, 5).every(v => v != null) ? subs.slice(0, 5).reduce((a, b) => a + b, 0) : null;
+    const nine = subs.every(v => v != null) ? subs.reduce((a, b) => a + b, 0) : null;
+    const c5 = document.querySelector(`.cf-ns-5[data-b="${bi}"]`), c9 = document.querySelector(`.cf-ns-9[data-b="${bi}"]`);
+    if (c5) c5.textContent = five ?? "―";
+    if (c9) c9.textContent = nine ?? "―";
+  });
+}
+function cfNaishinBlocks(){
+  const useTerm2 = $("cf-term2-toggle") && $("cf-term2-toggle").checked;
+  return [0, 1].filter(bi => useTerm2 || bi === 1).map(bi => {
+    const subs = [...document.querySelectorAll(`.cf-ns-sub[data-b="${bi}"]`)].map(i => i.value === "" ? null : Number(i.value));
+    const five = subs.slice(0, 5).every(v => v != null) ? subs.slice(0, 5).reduce((a, b) => a + b, 0) : null;
+    const nine = subs.every(v => v != null) ? subs.reduce((a, b) => a + b, 0) : null;
+    return { subs, five, nine, math: subs[2] };
+  });
+}
+async function deleteConfirmRecord(){
+  if (confirmTarget == null) return;
+  const rec = confirmRecords[confirmTarget];
+  const r = rec.data;
+  if (!confirm(`連番 ${rec.seq} の「${r.name}」さんの登録を削除しますか？\nこの操作は取り消せません。`)) return;
+  if (!confirm(`本当に削除しますか？\n削除した連番 ${rec.seq} は欠番となり、新しい登録でも二度と使われません。`)) return;
+  try {
+    const res = await callGas({ action: "deleteRecord", userId: sessionAuth.userId, seq: rec.seq });
+    if (res.status !== "ok"){ alert(res.message || "削除に失敗しました。"); return; }
+    alert(`連番 ${rec.seq} の登録を削除しました。`);
+    $("confirm-detail-card").classList.add("hidden");
+    confirmTarget = null;
+    await loadConfirmList(r.school);
+  } catch (err) { alert("通信エラー: " + err.message); }
+}
 async function saveConfirm(){
   if (confirmTarget == null) return;
   const finals = [$("cf-kangaku").value, $("cf-exe").value, $("cf-tokushin").value].filter(v => v);
@@ -1380,6 +1473,10 @@ async function saveConfirm(){
   r.biko = $("cf-biko").value; r.comment = r.biko;
   r.attrs = { catholic: $("cf-attr-catholic").checked, sibling: $("cf-attr-sibling").checked, grad: $("cf-attr-grad").checked };
   r.final = { kangaku: $("cf-kangaku").value, exe: $("cf-exe").value, tokushin: $("cf-tokushin").value };
+  const nBlocks = cfNaishinBlocks();
+  r.naishin = nBlocks.map(b => ({ subs: b.subs, five: b.five, nine: b.nine }));
+  const nj2 = judgeNaishin(nBlocks);
+  r.judgeNaishin = nj2.res; r.tokutaiNaishin = nj2.tokutai;
   if (!Array.isArray(r.jitsute)) r.jitsute = [];
   for (let s = 0; s < 3; s++){
     const get = cls => [...document.querySelectorAll(`.${cls}[data-sit="${s}"]`)].map(i => i.value === "" ? null : Number(i.value));

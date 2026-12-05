@@ -1,5 +1,5 @@
 /******************************************************
-* 広報募集部ポータルくん v1.2.0 GAS（骨子）
+* 広報募集部ポータルくん v1.3.0 GAS（骨子）
 * - 認証: 共通ユーザーマスター（G列=広報募集部権限）
 *   権限は admin / kouhou / user / 空欄。「空欄」と「user」は別物（2026-12-05 KMP確認）:
 *   ポータルへのログインはマスター登録者全員ができるが、事前相談くんを使えるのは
@@ -45,7 +45,7 @@ const DEFAULT_CRITERIA = {
 function doPost(e) {
   const body = JSON.parse(e.postData.contents);
   const fn = { login, changePassword, getUsers, saveUsers, getPortalLinks, savePortalLinks,
-    getMasterData, registerRecords, getRecordsBySchool, updateRecord, addSchool,
+    getMasterData, registerRecords, getRecordsBySchool, updateRecord, deleteRecord, addSchool,
     getSettings, saveCriteria, saveKatenList, getJukuList, getJukuFull, uploadJukuList, getSummary, getSchools, renameSchool, saveSchoolsBulk }[body.action];
   if (!fn) return out({ status: 'error', message: 'unknown action' });
   try { return out(fn(body)); }
@@ -357,6 +357,28 @@ function updateRecord({ userId, seq, data }) {
     data.updatedAt = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm:ss');
     sh.getRange(idx + 1, 4).setValue(JSON.stringify(data));
     ss.getSheetByName('記録バックアップ').appendRow([seq, new Date(), '訂正', JSON.stringify(data)]);
+    SpreadsheetApp.flush();
+    return { status: 'ok' };
+  } finally { lock.releaseLock(); }
+}
+
+/* 削除：連番で対象行を特定し、記録シートから行ごと削除する（kouhou/admin のみ）。
+   連番はカウンタで採番しているため、削除した番号は欠番となり再利用されない。
+   バックアップには削除した内容と削除者を残す。 */
+function deleteRecord({ userId, seq }) {
+  if (!isKouhouOrAdmin(userId)) return { status: 'error', message: '権限がありません' };
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const ss = dataSS(); const sh = ss.getSheetByName('記録');
+    const vals = sh.getDataRange().getValues();
+    const idx = vals.findIndex(r => r[0] === seq);
+    if (idx < 0) return { status: 'error', message: '対象レコードがありません' };
+    let deleted = {};
+    try { deleted = JSON.parse(vals[idx][3] || '{}'); } catch (e) { deleted = {}; }
+    deleted.deletedBy = userId; deleted.deletedByName = nameOf(userId);
+    deleted.deletedAt = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm:ss');
+    sh.deleteRow(idx + 1);
+    ss.getSheetByName('記録バックアップ').appendRow([seq, new Date(), '削除', JSON.stringify(deleted)]);
     SpreadsheetApp.flush();
     return { status: 'ok' };
   } finally { lock.releaseLock(); }
