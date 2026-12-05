@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>広報募集部ポータルくん v1.1.2</title>
+<title>広報募集部ポータルくん v1.2.0</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📣</text></svg>">
 <style>
   * { box-sizing: border-box; }
@@ -121,7 +121,7 @@
 <header class="portal-header">
   <div class="brand-area">
     <h1 id="headerBrandTitle" title="ポータル画面へ戻る">📣 広報募集部ポータルくん</h1>
-    <span class="version-tag">v1.1.2</span>
+    <span class="version-tag">v1.2.0</span>
   </div>
   <div id="headerUserArea" class="user-info hidden">
     <button type="button" id="backToPortalBtn" class="btn-home hidden">🏠 ポータルへ</button>
@@ -210,7 +210,7 @@
      ======================================================== -->
 <div id="jizenView" class="container hidden">
   <div class="app-title-bar">
-    <h2>事前相談くん v1.1.2</h2>
+    <h2>事前相談くん v1.2.0</h2>
     <button type="button" class="btn-sub" onclick="showScreen('portal')">🏠 ポータルへ戻る</button>
   </div>
   <div id="jizen-status" class="status-msg"></div>
@@ -219,6 +219,7 @@
     <button id="tab-input" class="active" onclick="showMode('input')">入力モード</button>
     <button id="tab-confirm" onclick="showMode('confirm')">確認モード</button>
     <button id="tab-admin" onclick="showMode('admin')">管理・設定</button>
+    <button id="tab-juku" class="hidden" onclick="showMode('juku')">塾リスト</button>
   </div>
 
   <div class="jizen-main">
@@ -430,6 +431,25 @@
         <div id="admin-summary"></div>
       </section>
     </div>
+  </div>
+
+  <!-- ================= 塾リスト ================= -->
+  <div id="mode-juku" class="hidden">
+    <section class="card">
+      <div class="card-head">
+        <h2>塾相談リスト</h2>
+        <span class="pill" id="juku-list-count"></span>
+      </div>
+      <p class="note" style="margin-bottom:10px">画面では主な項目だけを表示しています（画面上での編集はできません）。編集はCSVで行います。全項目のCSVをダウンロードして直し、アップロードするとリストが丸ごと差し替わります。</p>
+      <div class="row" style="margin-bottom:10px">
+        <input type="text" id="juku-list-search" class="grow" placeholder="氏名・塾名・出身などで絞り込み">
+        <button type="button" class="btn-sub" id="juku-csv-download">⬇ CSVダウンロード（全項目）</button>
+        <label class="btn-sub" style="cursor:pointer">⬆ CSVアップロード<input type="file" id="juku-csv-file" accept=".csv" class="hidden"></label>
+      </div>
+      <div style="overflow-x:auto; max-height:60vh; overflow-y:auto">
+        <table class="data-table" id="juku-list-table"><thead></thead><tbody></tbody></table>
+      </div>
+    </section>
   </div>
   </div>
 </div>
@@ -713,6 +733,8 @@ $("tileJizen").addEventListener("click", () => {
     ? sessionAuth.permissions.canUseJizen
     : ["user", "kouhou", "admin"].includes(sessionAuth.role);
   if (!canJizen){ alert("事前相談くんの利用権限がありません。"); return; }
+  // 塾リストタブは kouhou / admin のときだけ表示する（中身もサーバー側で制限）
+  $("tab-juku").classList.toggle("hidden", !["kouhou", "admin"].includes(sessionAuth.role));
   showScreen("jizen");
 });
 $("tileUsers").addEventListener("click", () => { if (sessionAuth.permissions && sessionAuth.permissions.canEditUsers) showScreen("users"); });
@@ -1256,10 +1278,13 @@ function showMode(m){
   $("mode-input").classList.toggle("hidden", m !== "input");
   $("mode-confirm").classList.toggle("hidden", m !== "confirm");
   $("mode-admin").classList.toggle("hidden", m !== "admin");
+  $("mode-juku").classList.toggle("hidden", m !== "juku");
   $("tab-input").classList.toggle("active", m === "input");
   $("tab-confirm").classList.toggle("active", m === "confirm");
   $("tab-admin").classList.toggle("active", m === "admin");
+  $("tab-juku").classList.toggle("active", m === "juku");
   if (m === "admin") renderAdmin();
+  if (m === "juku") loadJukuTab();
 }
 
 /* ---------- 確認モード ---------- */
@@ -1610,6 +1635,59 @@ function readCsvFile(input, handler){
   reader.onerror = () => alert("CSVファイルを読み込めませんでした。");
   reader.readAsText(file, "UTF-8");
 }
+/* ---------- 塾リストタブ（kouhou / admin のみ） ---------- */
+const JUKU_DISPLAY_COLS = ["連番", "氏名", "出身", "塾名", "教室名", "専：関学", "専：エグゼ", "専：特進", "併：関学", "併：エグゼ", "併：特進", "備考", "本人希望"];
+let jukuFull = null; // { headers, rows } 全項目
+async function loadJukuTab(){
+  if (!["kouhou", "admin"].includes(sessionAuth.role)) return;
+  if (jukuFull){ renderJukuTab(); return; }
+  $("juku-list-count").textContent = "読み込み中...";
+  try {
+    const res = await callGas({ action: "getJukuFull", userId: sessionAuth.userId });
+    if (res.status !== "ok"){ alert(res.message || "塾リストを取得できませんでした。"); return; }
+    jukuFull = { headers: res.headers || [], rows: res.rows || [] };
+    renderJukuTab();
+  } catch (err) { alert("通信エラー: " + err.message); }
+}
+function renderJukuTab(){
+  if (!jukuFull) return;
+  const idx = JUKU_DISPLAY_COLS.map(name => jukuFull.headers.indexOf(name)).filter(i => i >= 0);
+  const furiIdx = jukuFull.headers.indexOf("ふりがな");
+  const q = $("juku-list-search").value.trim();
+  const rows = jukuFull.rows.filter(r => !q
+    || idx.some(i => matchText(String(r[i] ?? ""), q))
+    || (furiIdx >= 0 && matchText(String(r[furiIdx] ?? ""), q)));
+  $("juku-list-count").textContent = rows.length + " 件 / 全 " + jukuFull.rows.length + " 件";
+  $("juku-list-table").querySelector("thead").innerHTML = "<tr>" + idx.map(i => `<th>${esc(jukuFull.headers[i])}</th>`).join("") + "</tr>";
+  $("juku-list-table").querySelector("tbody").innerHTML = rows.map(r =>
+    "<tr>" + idx.map(i => `<td>${esc(r[i] ?? "")}</td>`).join("") + "</tr>").join("");
+}
+$("juku-list-search").addEventListener("input", renderJukuTab);
+$("juku-csv-download").addEventListener("click", () => {
+  if (!jukuFull){ alert("先に塾リストを読み込んでください。"); return; }
+  downloadCsv("塾相談リスト.csv", [jukuFull.headers].concat(jukuFull.rows));
+});
+$("juku-csv-file").addEventListener("change", e => {
+  readCsvFile(e.target, async rows => {
+    if (!jukuFull){ alert("先に塾リストを読み込んでください。"); return; }
+    const inHeader = (rows[0] || []).map(v => String(v).trim());
+    const curHeader = jukuFull.headers.map(v => String(v).trim());
+    if (inHeader.length !== curHeader.length || !curHeader.every((h, i) => h === inHeader[i])){
+      alert("CSVの見出し行が現在の塾相談リストと一致しません。全項目のCSVをダウンロードして、その形式のまま編集してください。"); return;
+    }
+    if (!confirm(`塾相談リストを ${rows.length - 1} 件で丸ごと差し替えます。よろしいですか？`)) return;
+    try {
+      const res = await callGas({ action: "uploadJukuList", userId: sessionAuth.userId, rows });
+      if (res.status !== "ok"){ alert(res.message || "アップロードに失敗しました。"); return; }
+      alert(`塾相談リストを ${res.count} 件に差し替えました。`);
+      jukuFull = null;
+      masterLoaded = false; // 入力モードの候補も新しいリストで読み直す
+      await openJizen();
+      loadJukuTab();
+    } catch (err) { alert("通信エラー: " + err.message); }
+  });
+});
+
 /* 判定基準CSV: 「判定基準」シートと同じ キー,値,ラベル 形式 */
 function criteriaCsvRows(crit){
   const rows = [["キー", "値", "ラベル"]];

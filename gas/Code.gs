@@ -1,5 +1,5 @@
 /******************************************************
-* 広報募集部ポータルくん v1.1.2 GAS（骨子）
+* 広報募集部ポータルくん v1.2.0 GAS（骨子）
 * - 認証: 共通ユーザーマスター（G列=広報募集部権限）
 *   権限は admin / kouhou / user / 空欄。「空欄」と「user」は別物（2026-12-05 KMP確認）:
 *   ポータルへのログインはマスター登録者全員ができるが、事前相談くんを使えるのは
@@ -46,7 +46,7 @@ function doPost(e) {
   const body = JSON.parse(e.postData.contents);
   const fn = { login, changePassword, getUsers, saveUsers, getPortalLinks, savePortalLinks,
     getMasterData, registerRecords, getRecordsBySchool, updateRecord, addSchool,
-    getSettings, saveCriteria, saveKatenList, getJukuList, getSummary, getSchools, renameSchool, saveSchoolsBulk }[body.action];
+    getSettings, saveCriteria, saveKatenList, getJukuList, getJukuFull, uploadJukuList, getSummary, getSchools, renameSchool, saveSchoolsBulk }[body.action];
   if (!fn) return out({ status: 'error', message: 'unknown action' });
   try { return out(fn(body)); }
   catch (err) { return out({ status: 'error', message: String(err) }); }
@@ -231,6 +231,44 @@ function saveKatenList({ userId, katenList }) {
 function getJukuList({ userId }) {
   if (!isKouhouOrAdmin(userId)) return { status: 'error', message: '権限がありません' };
   return { status: 'ok', juku: readJuku(dataSS()) };
+}
+/* 塾リストタブ用: 塾相談list の全項目をそのまま返す（kouhou/admin のみ） */
+function getJukuFull({ userId }) {
+  if (!isKouhouOrAdmin(userId)) return { status: 'error', message: '権限がありません' };
+  const values = dataSS().getSheetByName('塾相談list').getDataRange().getValues();
+  return { status: 'ok', headers: values[0], rows: values.slice(1) };
+}
+/* 塾リストタブ用: CSVアップロードで塾相談listを丸ごと差し替える（kouhou/admin のみ）。
+   見出し行が現在のシートと完全一致する場合だけ受け付ける。 */
+function uploadJukuList({ userId, rows }) {
+  if (!isKouhouOrAdmin(userId)) return { status: 'error', message: '権限がありません' };
+  if (!Array.isArray(rows) || rows.length < 2) return { status: 'error', message: 'CSVデータが空です' };
+  const ss = dataSS();
+  const sh = ss.getSheetByName('塾相談list');
+  const headers = sh.getDataRange().getValues()[0];
+  const inHeader = rows[0].map(v => String(v == null ? '' : v).trim());
+  if (inHeader.length !== headers.length || !headers.every((h, i) => String(h).trim() === inHeader[i])) {
+    return { status: 'error', message: 'CSVの見出し行が現在の塾相談リストと一致しません。全項目のCSVをダウンロードして編集してください' };
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const out = [headers];
+    for (let i = 1; i < rows.length; i++) {
+      const r = rows[i] || [];
+      const row = headers.map((_, c) => (r[c] == null ? '' : r[c]));
+      if (row.every(v => String(v).trim() === '')) continue;
+      out.push(row);
+    }
+    if (out.length < 2) return { status: 'error', message: 'データ行がありません' };
+    sh.clearContents();
+    sh.getRange(1, 1, out.length, headers.length).setValues(out);
+    SpreadsheetApp.flush();
+    ss.getSheetByName('記録バックアップ').appendRow(['塾リスト一括編集', new Date(), userId, (out.length - 1) + '件に差し替え']);
+    return { status: 'ok', count: out.length - 1 };
+  } finally {
+    lock.releaseLock();
+  }
 }
 function getSummary({ userId }) {
   if (!hasJizenAccess(userId)) return { status: 'error', message: '事前相談くんの利用権限がありません' }; // 集計の閲覧は user/kouhou/admin 可
