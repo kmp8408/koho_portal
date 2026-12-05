@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>広報募集部ポータルくん v1.1.0</title>
+<title>広報募集部ポータルくん v1.1.1</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📣</text></svg>">
 <style>
   * { box-sizing: border-box; }
   body { margin:0; font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif; background:#f0fdf4; color:#14532d; }
@@ -120,7 +121,7 @@
 <header class="portal-header">
   <div class="brand-area">
     <h1 id="headerBrandTitle" title="ポータル画面へ戻る">🏫 広報募集部ポータルくん</h1>
-    <span class="version-tag">v1.1.0</span>
+    <span class="version-tag">v1.1.1</span>
   </div>
   <div id="headerUserArea" class="user-info hidden">
     <button type="button" id="backToPortalBtn" class="btn-home hidden">🏠 ポータルへ</button>
@@ -170,27 +171,17 @@
             中学校との事前相談を入力し、特進／エグゼ／関学の判定と最終決定をその場で伝え、伝えた内容を記録します。
           </div>
         </div>
-        <span class="tile-badge">広報権限（user／kouhou／admin）がある方のみ</span>
+        <span class="tile-badge">閲覧権限がある方のみ</span>
       </div>
       <div id="tileUsers" class="portal-tile hidden">
         <div>
           <div class="tile-icon">👥</div>
           <div class="tile-title">ユーザー編集</div>
           <div class="tile-desc">
-            共通ユーザーマスターの「広報募集部権限」（admin／kouhou／user）を編集します。
+            共通ユーザーマスターの「広報募集部権限」を編集します。
           </div>
         </div>
         <span class="tile-badge edit">管理者メニュー</span>
-      </div>
-      <div id="tilePassword" class="portal-tile">
-        <div>
-          <div class="tile-icon">🔑</div>
-          <div class="tile-title">パスワード変更</div>
-          <div class="tile-desc">
-            自分のパスワードを変更します。共通ユーザーマスターに反映され、他のアプリにも共通です。
-          </div>
-        </div>
-        <span class="tile-badge">全員利用可</span>
       </div>
     </div>
   </section>
@@ -219,7 +210,7 @@
      ======================================================== -->
 <div id="jizenView" class="container hidden">
   <div class="app-title-bar">
-    <h2>事前相談くん v1.1.0</h2>
+    <h2>事前相談くん v1.1.1</h2>
     <button type="button" class="btn-sub" onclick="showScreen('portal')">🏠 ポータルへ戻る</button>
   </div>
   <div id="jizen-status" class="status-msg"></div>
@@ -379,7 +370,7 @@
 
   <!-- ================= 管理・設定 ================= -->
   <div id="mode-admin" class="hidden">
-    <p class="note" style="margin-bottom:10px">この画面は全員に表示されます。user 権限では閲覧のみ（数値や学校名の編集はできません）。kouhou 以上でも、各カードの編集スイッチをオンにしたときだけ編集できます（初期状態はオフです）。</p>
+    <p class="note" style="margin-bottom:10px">この画面は閲覧できます。数値や学校名などの編集は、編集できる方だけが、各カードの編集スイッチをオンにしたときに行えます（初期状態はオフです）。</p>
     <div id="admin-body">
       <section class="card" id="card-criteria">
         <div class="card-head">
@@ -721,11 +712,11 @@ $("tileJizen").addEventListener("click", () => {
   const canJizen = sessionAuth.permissions && sessionAuth.permissions.canUseJizen != null
     ? sessionAuth.permissions.canUseJizen
     : ["user", "kouhou", "admin"].includes(sessionAuth.role);
-  if (!canJizen){ alert("事前相談くんの利用権限がありません（広報募集部権限が user／kouhou／admin の方のみ利用できます）。"); return; }
+  if (!canJizen){ alert("事前相談くんの利用権限がありません。"); return; }
   showScreen("jizen");
 });
 $("tileUsers").addEventListener("click", () => { if (sessionAuth.permissions && sessionAuth.permissions.canEditUsers) showScreen("users"); });
-$("tilePassword").addEventListener("click", openPasswordModal);
+/* パスワード変更はタイルを置かず、右上のユーザー名ボタンから開く */
 
 /* ---------- パスワード変更 ---------- */
 function openPasswordModal(){
@@ -782,9 +773,9 @@ async function openUsers(){
 function renderUsers(){
   const roleOptions = cur => [
     ["", "（空欄）"],
-    ["user", "user（一般）"],
-    ["kouhou", "kouhou（広報担当）"],
-    ["admin", "admin（管理者）"]
+    ["user", "user"],
+    ["kouhou", "kouhou"],
+    ["admin", "admin"]
   ].map(([v, label]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${label}</option>`).join("");
   $("users-list").innerHTML = `<table class="list-table"><tr><th>ユーザーID</th><th>氏名</th><th>広報募集部権限</th></tr>` +
     usersCache.map((u, i) => `<tr><td>${esc(u.userId)}</td><td>${esc(u.name)}</td><td><select class="user-role" data-i="${i}" style="width:220px">${roleOptions(u.kohoRole || "")}</select></td></tr>`).join("") +
