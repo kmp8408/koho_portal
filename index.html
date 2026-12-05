@@ -429,7 +429,7 @@
     <button type="button" class="btn-sub" onclick="showScreen('portal')">🏠 ポータルへ戻る</button>
   </div>
   <section class="card">
-    <p class="note">編集できるのは「広報募集部権限」だけです。ユーザーID・氏名は表示のみで、パスワードは表示しません。空欄の人はポータルにはログインできますが、事前相談くんは利用できません。</p>
+    <p class="note">編集できるのは「広報募集部権限」だけです。ユーザーID・氏名は表示のみで、パスワードは表示しません。</p>
     <div id="users-list" style="margin-top:10px"></div>
     <div class="row" style="margin-top:12px">
       <button type="button" class="btn btn-next" id="usersSaveBtn">権限を保存する</button>
@@ -644,8 +644,8 @@ async function openUsers(){
 }
 function renderUsers(){
   const roleOptions = cur => [
-    ["", "（空欄＝事前相談くん利用不可）"],
-    ["user", "user（一般・事前相談くん利用可）"],
+    ["", "（空欄）"],
+    ["user", "user（一般）"],
     ["kouhou", "kouhou（広報担当）"],
     ["admin", "admin（管理者）"]
   ].map(([v, label]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${label}</option>`).join("");
