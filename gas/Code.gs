@@ -1,5 +1,5 @@
 /******************************************************
-* 広報募集部ポータルくん v1.0.0 GAS（骨子）
+* 広報募集部ポータルくん v1.0.1 GAS（骨子）
 * - 認証: 共通ユーザーマスター（G列=広報募集部権限）
 *   権限は admin / kouhou / user / 空欄。「空欄」と「user」は別物（2026-12-05 KMP確認）:
 *   ポータルへのログインはマスター登録者全員ができるが、事前相談くんを使えるのは
@@ -223,7 +223,7 @@ function getSummary({ userId }) {
 
 /* 登録：複数ブース同時利用でも競合しないよう、採番〜追記をロック内で一括処理する。
    1回の「この学校は終了」で、その学校の全生徒を1ロックで登録する。 */
-function registerRecords({ userId, records }) {
+function registerRecords({ userId, records, batchId }) {
   if (!hasJizenAccess(userId)) return { status: 'error', message: '事前相談くんの利用権限がありません' };
   const lock = LockService.getScriptLock();
   lock.waitLock(30000); // 最大30秒待って直列化
@@ -232,6 +232,15 @@ function registerRecords({ userId, records }) {
     const main = ss.getSheetByName('記録');
     const backup = ss.getSheetByName('記録バックアップ');
     const counter = ss.getSheetByName('カウンタ');
+    /* 二重登録防止: クライアントが登録内容から作った batchId を「登録バッチ」シートで照合する。
+       保存完了直後に通信が切れて同じ内容が再送されても、2回目は書き込まずに
+       前回の連番を duplicate:true で返す（ロックの中で照合するので同時再送でも安全）。 */
+    let batchSh = ss.getSheetByName('登録バッチ');
+    if (!batchSh) { batchSh = ss.insertSheet('登録バッチ'); batchSh.appendRow(['バッチID', '登録日時', '登録者', '開始連番', '終了連番', '件数']); }
+    if (batchId) {
+      const hit = batchSh.getDataRange().getValues().find(r => r[0] === batchId);
+      if (hit) return { status: 'ok', duplicate: true, firstSeq: hit[3], lastSeq: hit[4] };
+    }
     let seq = Number(counter.getRange('A1').getValue() || 0);
     const now = new Date();
     const recorderName = nameOf(userId);
@@ -244,6 +253,7 @@ function registerRecords({ userId, records }) {
       main.getRange(main.getLastRow() + 1, 1, rows.length, 4).setValues(rows);
       backup.getRange(backup.getLastRow() + 1, 1, rows.length, 4).setValues(rows); // 二重保存
       counter.getRange('A1').setValue(seq);
+      if (batchId) batchSh.appendRow([batchId, now, userId, rows[0][0], seq, rows.length]);
     }
     SpreadsheetApp.flush();
     return { status: 'ok', firstSeq: rows.length ? rows[0][0] : null, lastSeq: seq };
@@ -412,9 +422,11 @@ function setupSettingsSheets() {
     const old = ss.getSheetByName('加点対象校');
     if (old) old.getDataRange().getValues().slice(1).forEach(r => { if (r[0]) sh.appendRow([r[0], r[1]]); });
   }
-  ['学校リスト', '塾相談list', '記録', '記録バックアップ', 'カウンタ'].forEach(n => {
+  ['学校リスト', '塾相談list', '記録', '記録バックアップ', 'カウンタ', '登録バッチ'].forEach(n => {
     if (!ss.getSheetByName(n)) ss.insertSheet(n);
   });
+  const batchSh = ss.getSheetByName('登録バッチ');
+  if (batchSh.getLastRow() === 0) batchSh.appendRow(['バッチID', '登録日時', '登録者', '開始連番', '終了連番', '件数']);
   ['記録', '記録バックアップ'].forEach(n => {
     const sh = ss.getSheetByName(n);
     if (sh.getLastRow() === 0) sh.appendRow(['連番', '登録日時', '登録者', 'データJSON']);
