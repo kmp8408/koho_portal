@@ -1,5 +1,5 @@
 /******************************************************
-* 広報募集部ポータルくん v1.0.1 GAS（骨子）
+* 広報募集部ポータルくん v1.1.0 GAS（骨子）
 * - 認証: 共通ユーザーマスター（G列=広報募集部権限）
 *   権限は admin / kouhou / user / 空欄。「空欄」と「user」は別物（2026-12-05 KMP確認）:
 *   ポータルへのログインはマスター登録者全員ができるが、事前相談くんを使えるのは
@@ -44,7 +44,7 @@ const DEFAULT_CRITERIA = {
 
 function doPost(e) {
   const body = JSON.parse(e.postData.contents);
-  const fn = { login, changePassword, getUsers, saveUsers,
+  const fn = { login, changePassword, getUsers, saveUsers, getPortalLinks, savePortalLinks,
     getMasterData, registerRecords, getRecordsBySchool, updateRecord, addSchool,
     getSettings, saveCriteria, saveKatenList, getJukuList, getSummary, getSchools, renameSchool, saveSchoolsBulk }[body.action];
   if (!fn) return out({ status: 'error', message: 'unknown action' });
@@ -74,9 +74,46 @@ function login({ userId, password }) {
   const rows = masterRows(); const i = findUser(rows, userId);
   if (i < 0 || rows[i][1] !== password) return { status: 'error', message: 'IDまたはパスワードが違います' };
   const role = rows[i][6] || ''; // G列。空欄はポータルのログインのみ可
-  return { status: 'ok', teacherName: rows[i][2], role,
+  let portalLinks = [];
+  try { portalLinks = readPortalLinks_(dataSS()); } catch (e) { /* リンクが読めなくてもログインは通す */ }
+  return { status: 'ok', teacherName: rows[i][2], role, portalLinks,
     permissions: { koho: role, canUseJizen: role === 'user' || role === 'kouhou' || role === 'admin',
       canEditUsers: role === 'admin', canManageSettings: role === 'admin' || role === 'kouhou' } };
+}
+
+/* ---------- ポータルリンク集（自由リンク。教務部ポータルくんの「外部リンク」と同じ形式） ----------
+   保存先: データ用スプレッドシートの「ポータルリンク」タブ（タイトル/URL/説明文/アイコン/更新日時/更新者）。
+   閲覧はマスター登録者全員、編集は admin のみ。 */
+function readPortalLinks_(ss) {
+  const sh = ss.getSheetByName('ポータルリンク');
+  if (!sh) return [];
+  return sh.getDataRange().getValues().slice(1)
+    .filter(r => r[0] && r[1])
+    .map(r => ({ title: r[0], url: r[1], desc: r[2] || '', icon: r[3] || '🔗' }));
+}
+function getPortalLinks({ userId }) {
+  const rows = masterRows();
+  if (findUser(rows, userId) < 0) return { status: 'error', message: 'ユーザーが見つかりません' };
+  return { status: 'ok', portalLinks: readPortalLinks_(dataSS()) };
+}
+function savePortalLinks({ userId, links }) {
+  if (roleOf(userId) !== 'admin') return { status: 'error', message: '権限がありません' };
+  if (!Array.isArray(links)) return { status: 'error', message: 'リンク形式が不正です' };
+  for (const l of links) {
+    if (!l.title || !l.url) return { status: 'error', message: 'リンク名とURLの両方を入力してください' };
+    if (!/^https?:\/\//i.test(l.url)) return { status: 'error', message: 'URLは http:// または https:// から始めてください（' + l.title + '）' };
+  }
+  const ss = dataSS();
+  let sh = ss.getSheetByName('ポータルリンク');
+  if (!sh) { sh = ss.insertSheet('ポータルリンク'); sh.appendRow(['タイトル', 'URL', '説明文', 'アイコン', '更新日時', '更新者']); }
+  const now = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm');
+  const editor = nameOf(userId);
+  const rows = [['タイトル', 'URL', '説明文', 'アイコン', '更新日時', '更新者']]
+    .concat(links.map(l => [l.title, l.url, l.desc || '', l.icon || '🔗', now, editor]));
+  sh.clearContents();
+  sh.getRange(1, 1, rows.length, 6).setValues(rows);
+  SpreadsheetApp.flush();
+  return { status: 'ok', message: 'リンク一覧を保存しました' };
 }
 function changePassword({ userId, newPassword }) {
   const ss = SpreadsheetApp.openById(MASTER_ID);

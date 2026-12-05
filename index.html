@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>広報募集部ポータルくん v1.0.1</title>
+<title>広報募集部ポータルくん v1.1.0</title>
 <style>
   * { box-sizing: border-box; }
   body { margin:0; font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif; background:#f0fdf4; color:#14532d; }
@@ -97,6 +97,11 @@
   .edit-switch input:checked::after { left:21px; }
   .edit-switch input:disabled { opacity:.5; cursor:not-allowed; }
   .csv-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; border-top:1px dashed #bbf7d0; padding-top:10px; }
+  .link-card { background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:14px 16px; display:flex; align-items:center; gap:12px; text-decoration:none; color:inherit; transition:transform .12s, border-color .12s, box-shadow .12s; }
+  .link-card:hover { border-color:#22c55e; background:#fff; transform:translateY(-2px); box-shadow:0 6px 14px rgba(21,128,61,.12); }
+  .link-card .link-icon { font-size:28px; line-height:1; }
+  .link-card .link-title { font-weight:bold; font-size:15px; color:#15803d; }
+  .link-card .link-desc { font-size:12px; color:#4b5563; margin-top:2px; line-height:1.35; }
 
   /* ---------- モーダル ---------- */
   .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:center; justify-content:center; z-index:50; }
@@ -115,7 +120,7 @@
 <header class="portal-header">
   <div class="brand-area">
     <h1 id="headerBrandTitle" title="ポータル画面へ戻る">🏫 広報募集部ポータルくん</h1>
-    <span class="version-tag">v1.0.1</span>
+    <span class="version-tag">v1.1.0</span>
   </div>
   <div id="headerUserArea" class="user-info hidden">
     <button type="button" id="backToPortalBtn" class="btn-home hidden">🏠 ポータルへ</button>
@@ -189,6 +194,24 @@
       </div>
     </div>
   </section>
+  <section class="card hidden" id="linksSection">
+    <div class="card-head">
+      <h2>🔗 リンク集</h2>
+      <button type="button" class="btn-sub hidden" id="toggleLinkEditorBtn">⚙️ リンクを追加・編集する</button>
+    </div>
+    <div class="portal-grid" id="portalLinksGrid"></div>
+    <div id="portalLinkEditorCard" class="hidden" style="margin-top:14px">
+      <table class="list-table"><thead><tr><th style="width:76px">アイコン</th><th>リンク名</th><th>URL</th><th>説明</th><th style="width:118px">操作</th></tr></thead><tbody id="portalLinkEditorBody"></tbody></table>
+      <div class="row" style="margin-top:10px">
+        <button type="button" class="btn-sub" id="addPortalLinkRowBtn">＋ 新規リンクを追加</button>
+        <button type="button" class="btn-sub" id="savePortalLinksBtn">リンク一覧を保存する</button>
+        <button type="button" class="btn-sub" id="closeLinkEditorBtn">閉じる</button>
+      </div>
+      <div id="portalLinkSaveStatus" class="status-msg"></div>
+      <div id="portalLinkSaveSuccess" class="success-msg"></div>
+      <div id="portalLinkSaveError" class="error-msg"></div>
+    </div>
+  </section>
 </div>
 
 <!-- ========================================================
@@ -196,7 +219,7 @@
      ======================================================== -->
 <div id="jizenView" class="container hidden">
   <div class="app-title-bar">
-    <h2>事前相談くん v1.0.1</h2>
+    <h2>事前相談くん v1.1.0</h2>
     <button type="button" class="btn-sub" onclick="showScreen('portal')">🏠 ポータルへ戻る</button>
   </div>
   <div id="jizen-status" class="status-msg"></div>
@@ -479,7 +502,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /* ---------- セッション（sessionStorageに保持） ---------- */
-let sessionAuth = { userId: "", teacherName: "", role: "", permissions: {} };
+let sessionAuth = { userId: "", teacherName: "", role: "", permissions: {}, portalLinks: null };
 function saveSession(){ sessionStorage.setItem("koho_session", JSON.stringify(sessionAuth)); }
 function loadSession(){
   try {
@@ -488,7 +511,7 @@ function loadSession(){
   } catch (e) { /* 壊れたセッションは無視 */ }
   return false;
 }
-function clearSession(){ sessionStorage.removeItem("koho_session"); sessionAuth = { userId: "", teacherName: "", role: "", permissions: {} }; }
+function clearSession(){ sessionStorage.removeItem("koho_session"); sessionAuth = { userId: "", teacherName: "", role: "", permissions: {}, portalLinks: null }; }
 
 /* ---------- GAS通信（教務部ポータルくんと同じ方式） ---------- */
 async function callGas(payload){
@@ -529,8 +552,122 @@ function setupPortalAfterLogin(){
     : ["user", "kouhou", "admin"].includes(sessionAuth.role);
   $("tileJizen").classList.toggle("hidden", !canJizen);
   $("tileUsers").classList.toggle("hidden", !(sessionAuth.permissions && sessionAuth.permissions.canEditUsers));
+  renderPortalLinksSection();
+  if (sessionAuth.portalLinks == null) refreshPortalLinks();
   showScreen("portal");
 }
+
+/* ---------- リンク集（自由リンク。教務部ポータルくんと同じ仕様） ---------- */
+let editingPortalLinks = [];
+async function refreshPortalLinks(){
+  try {
+    const res = await callGas({ action: "getPortalLinks", userId: sessionAuth.userId });
+    if (res.status === "ok"){ sessionAuth.portalLinks = res.portalLinks || []; saveSession(); renderPortalLinksSection(); }
+  } catch (e) { /* リンクが取れなくてもポータル自体は使うので無視 */ }
+}
+function renderPortalLinksSection(){
+  const isAdmin = sessionAuth.role === "admin";
+  const links = Array.isArray(sessionAuth.portalLinks) ? sessionAuth.portalLinks : [];
+  $("toggleLinkEditorBtn").classList.toggle("hidden", !isAdmin);
+  if (!isAdmin) $("portalLinkEditorCard").classList.add("hidden");
+  if (links.length === 0 && !isAdmin){ $("linksSection").classList.add("hidden"); return; }
+  $("linksSection").classList.remove("hidden");
+  const grid = $("portalLinksGrid");
+  grid.innerHTML = "";
+  if (links.length === 0){
+    grid.innerHTML = '<div style="font-size:0.86rem;color:#666;padding:8px 0">現在登録されているリンクはありません。右上の「⚙️ リンクを追加・編集する」から追加できます。</div>';
+    return;
+  }
+  links.forEach(item => {
+    const a = document.createElement("a");
+    a.href = item.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.className = "link-card";
+    a.innerHTML = `<div class="link-icon">${esc(item.icon || "🔗")}</div>
+      <div style="min-width:0;flex:1">
+        <div class="link-title">${esc(item.title)} <span style="font-size:0.78rem">↗</span></div>
+        ${item.desc ? `<div class="link-desc">${esc(item.desc)}</div>` : ""}
+      </div>`;
+    grid.appendChild(a);
+  });
+}
+function renderPortalLinkEditorRows(){
+  const body = $("portalLinkEditorBody");
+  body.innerHTML = "";
+  if (editingPortalLinks.length === 0){
+    body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#666">「＋ 新規リンクを追加」を押してリンクを作成してください</td></tr>';
+    return;
+  }
+  editingPortalLinks.forEach((item, idx) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><input type="text" data-lidx="${idx}" data-lfield="icon" value="${esc(item.icon || "🔗")}" style="text-align:center"></td>
+      <td><input type="text" data-lidx="${idx}" data-lfield="title" value="${esc(item.title)}" placeholder="例：でじたる採点くん"></td>
+      <td><input type="text" data-lidx="${idx}" data-lfield="url" value="${esc(item.url)}" placeholder="https://..."></td>
+      <td><input type="text" data-lidx="${idx}" data-lfield="desc" value="${esc(item.desc)}" placeholder="例：デジタル採点システム"></td>
+      <td style="text-align:center;white-space:nowrap">
+        <button type="button" class="btn-sub" data-lmove="-1" data-lidx="${idx}" style="padding:2px 6px;font-size:0.75rem" title="上へ">↑</button>
+        <button type="button" class="btn-sub" data-lmove="1" data-lidx="${idx}" style="padding:2px 6px;font-size:0.75rem" title="下へ">↓</button>
+        <button type="button" class="btn-sub" data-ldel="${idx}" style="padding:2px 7px;font-size:0.75rem">削除</button>
+      </td>`;
+    body.appendChild(tr);
+  });
+  body.querySelectorAll('input[type="text"]').forEach(inp => {
+    inp.addEventListener("change", e => {
+      editingPortalLinks[Number(e.target.dataset.lidx)][e.target.dataset.lfield] = e.target.value;
+    });
+  });
+  body.querySelectorAll("button[data-lmove]").forEach(btn => {
+    btn.addEventListener("click", e => {
+      const i = Number(e.target.dataset.lidx), target = i + Number(e.target.dataset.lmove);
+      if (target < 0 || target >= editingPortalLinks.length) return;
+      [editingPortalLinks[i], editingPortalLinks[target]] = [editingPortalLinks[target], editingPortalLinks[i]];
+      renderPortalLinkEditorRows();
+    });
+  });
+  body.querySelectorAll("button[data-ldel]").forEach(btn => {
+    btn.addEventListener("click", e => {
+      editingPortalLinks.splice(Number(e.target.dataset.ldel), 1);
+      renderPortalLinkEditorRows();
+    });
+  });
+}
+$("toggleLinkEditorBtn").addEventListener("click", () => {
+  const willOpen = $("portalLinkEditorCard").classList.contains("hidden");
+  if (willOpen){
+    $("portalLinkSaveStatus").textContent = ""; $("portalLinkSaveSuccess").textContent = ""; $("portalLinkSaveError").textContent = "";
+    editingPortalLinks = (sessionAuth.portalLinks || []).map(x => ({ ...x }));
+    renderPortalLinkEditorRows();
+    $("portalLinkEditorCard").classList.remove("hidden");
+  } else $("portalLinkEditorCard").classList.add("hidden");
+});
+$("closeLinkEditorBtn").addEventListener("click", () => $("portalLinkEditorCard").classList.add("hidden"));
+$("addPortalLinkRowBtn").addEventListener("click", () => {
+  editingPortalLinks.push({ icon: "🔗", title: "", url: "", desc: "" });
+  renderPortalLinkEditorRows();
+});
+$("savePortalLinksBtn").addEventListener("click", async () => {
+  $("portalLinkSaveStatus").textContent = ""; $("portalLinkSaveSuccess").textContent = ""; $("portalLinkSaveError").textContent = "";
+  const validLinks = editingPortalLinks
+    .map(x => ({ icon: String(x.icon || "🔗").trim() || "🔗", title: String(x.title || "").trim(), url: String(x.url || "").trim(), desc: String(x.desc || "").trim() }))
+    .filter(x => x.title !== "" || x.url !== "");
+  for (const item of validLinks){
+    if (!item.title || !item.url){ $("portalLinkSaveError").textContent = "リンク名とURLの両方を入力してください。"; return; }
+    if (!/^https?:\/\//i.test(item.url)){ $("portalLinkSaveError").textContent = `URLは http:// または https:// から始めてください（${item.title}）`; return; }
+  }
+  $("savePortalLinksBtn").disabled = true;
+  $("portalLinkSaveStatus").textContent = "リンク一覧を保存しています...";
+  try {
+    const res = await callGas({ action: "savePortalLinks", userId: sessionAuth.userId, links: validLinks });
+    $("portalLinkSaveStatus").textContent = "";
+    if (res.status === "ok"){
+      sessionAuth.portalLinks = validLinks; saveSession();
+      $("portalLinkSaveSuccess").textContent = "✅ " + (res.message || "保存しました。");
+      renderPortalLinksSection();
+    } else $("portalLinkSaveError").textContent = res.message || "保存に失敗しました。";
+  } catch (err) {
+    $("portalLinkSaveStatus").textContent = "";
+    $("portalLinkSaveError").textContent = "通信エラー: " + err.message;
+  } finally { $("savePortalLinksBtn").disabled = false; }
+});
 
 /* ---------- ログイン ---------- */
 async function executeLogin(){
@@ -549,7 +686,7 @@ async function executeLogin(){
   try {
     const res = await callGas({ action: "login", userId, password });
     if (res.status === "ok"){
-      sessionAuth = { userId, teacherName: res.teacherName || "", role: res.role || "", permissions: res.permissions || {} };
+      sessionAuth = { userId, teacherName: res.teacherName || "", role: res.role || "", permissions: res.permissions || {}, portalLinks: Array.isArray(res.portalLinks) ? res.portalLinks : null };
       saveSession();
       $("loginStatus").textContent = "";
       $("passwordInput").value = "";
