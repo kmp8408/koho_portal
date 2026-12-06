@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>広報募集部ポータルくん v1.5.1</title>
+<title>広報募集部ポータルくん v1.6.0</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📣</text></svg>">
 <style>
   * { box-sizing: border-box; }
@@ -121,7 +121,7 @@
 <header class="portal-header">
   <div class="brand-area">
     <h1 id="headerBrandTitle" title="ポータル画面へ戻る">📣 広報募集部ポータルくん</h1>
-    <span class="version-tag">v1.5.1</span>
+    <span class="version-tag">v1.6.0</span>
   </div>
   <div id="headerUserArea" class="user-info hidden">
     <button type="button" id="backToPortalBtn" class="btn-home hidden">🏠 ポータルへ</button>
@@ -210,9 +210,10 @@
      ======================================================== -->
 <div id="jizenView" class="container hidden">
   <div class="app-title-bar">
-    <h2>事前相談くん v1.5.1</h2>
+    <h2>事前相談くん v1.6.0</h2>
     <button type="button" class="btn-sub hidden" id="exportRecordsBtn">⬇ 全レコードDL</button>
     <button type="button" class="btn-sub hidden" id="initRecordsBtn" style="color:#dc2626;border-color:#fca5a5">🗑 レコード初期化</button>
+    <button type="button" class="btn-sub hidden" id="backupBtn">💾 バックアップ</button>
     <button type="button" class="btn-sub" onclick="showScreen('portal')">🏠 ポータルへ戻る</button>
   </div>
   <div id="jizen-status" class="status-msg"></div>
@@ -451,6 +452,7 @@
         <input type="text" id="juku-list-search" class="grow" placeholder="氏名・塾名・出身などで絞り込み">
         <button type="button" class="btn-sub" id="juku-csv-download">⬇ CSVダウンロード（全項目）</button>
         <label class="btn-sub" style="cursor:pointer">⬆ CSVアップロード<input type="file" id="juku-csv-file" accept=".csv" class="hidden"></label>
+        <button type="button" class="btn-sub hidden" id="juku-clear-btn" style="color:#dc2626;border-color:#fca5a5">🗑 リストをオールクリア</button>
       </div>
       <div style="overflow-x:auto; max-height:60vh; overflow-y:auto">
         <table class="data-table" id="juku-list-table"><thead></thead><tbody></tbody></table>
@@ -745,6 +747,8 @@ $("tileJizen").addEventListener("click", () => {
   const isAdmin = sessionAuth.role === "admin";
   $("exportRecordsBtn").classList.toggle("hidden", !isAdmin);
   $("initRecordsBtn").classList.toggle("hidden", !isAdmin);
+  $("backupBtn").classList.toggle("hidden", !isAdmin);
+  $("juku-clear-btn").classList.toggle("hidden", !isAdmin);
   showScreen("jizen");
 });
 $("exportRecordsBtn").addEventListener("click", async () => {
@@ -816,6 +820,14 @@ $("initRecordsBtn").addEventListener("click", async () => {
     $("confirm-list").innerHTML = "";
     $("confirm-detail-card").classList.add("hidden");
     confirmTarget = null; confirmRecords = [];
+  } catch (err) { alert("通信エラー: " + err.message); }
+});
+$("backupBtn").addEventListener("click", async () => {
+  if (!confirm("現在のデータ全体のバックアップを作成します。よろしいですか？")) return;
+  try {
+    const res = await callGas({ action: "manualBackup", userId: sessionAuth.userId });
+    if (res.status !== "ok"){ alert(res.message || "バックアップに失敗しました。"); return; }
+    alert(`バックアップを作成しました。\nファイル名: ${res.fileName}\n保存先: ドライブの「事前相談バックアップ」フォルダ`);
   } catch (err) { alert("通信エラー: " + err.message); }
 });
 $("tileUsers").addEventListener("click", () => { if (sessionAuth.permissions && sessionAuth.permissions.canEditUsers) showScreen("users"); });
@@ -1860,6 +1872,22 @@ $("juku-csv-file").addEventListener("change", e => {
       loadJukuTab();
     } catch (err) { alert("通信エラー: " + err.message); }
   });
+});
+$("juku-clear-btn").addEventListener("click", async () => {
+  if (!jukuFull){ alert("先に塾リストを読み込んでください。"); return; }
+  const n = jukuFull.rows.length;
+  if (n === 0){ alert("塾相談リストは既に空です。"); return; }
+  if (!confirm(`塾相談リストの全 ${n} 件を消去します。よろしいですか？`)) return;
+  if (!confirm("本当に消去しますか？この操作は元に戻せません（消去したことは記録バックアップに残ります）。")) return;
+  try {
+    const res = await callGas({ action: "clearJukuList", userId: sessionAuth.userId });
+    if (res.status !== "ok"){ alert(res.message || "消去に失敗しました。"); return; }
+    alert(`塾相談リストの ${res.count} 件を消去しました。`);
+    jukuFull = null;
+    masterLoaded = false; // 入力モードの候補も読み直す
+    await openJizen();
+    loadJukuTab();
+  } catch (err) { alert("通信エラー: " + err.message); }
 });
 
 /* 判定基準CSV: 「判定基準」シートと同じ キー,値,ラベル 形式 */
