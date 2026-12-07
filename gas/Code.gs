@@ -1,5 +1,5 @@
 /******************************************************
-* 広報募集部ポータルくん v1.6.0 GAS（骨子）
+* 広報募集部ポータルくん v1.6.1 GAS（骨子）
 * - 認証: 共通ユーザーマスター（G列=広報募集部権限）
 *   権限は admin / kouhou / user / 空欄。「空欄」と「user」は別物（2026-12-05 KMP確認）:
 *   ポータルへのログインはマスター登録者全員ができるが、事前相談くんを使えるのは
@@ -57,7 +57,7 @@ function masterRows() {
   const sh = SpreadsheetApp.openById(MASTER_ID).getSheetByName(MASTER_SHEET);
   return sh.getDataRange().getValues(); // 0行目=ヘッダ
 }
-function findUser(rows, userId) { return rows.findIndex(r => r[0] === userId); }
+function findUser(rows, userId) { return rows.findIndex(r => String(r[0]) === String(userId)); }
 function roleOf(userId) {
   const rows = masterRows(); const i = findUser(rows, userId);
   if (i < 0) return null;
@@ -81,7 +81,7 @@ function logAccess_(userId, teacherName, status) {
 }
 function login({ userId, password }) {
   const rows = masterRows(); const i = findUser(rows, userId);
-  if (i < 0 || rows[i][1] !== password) {
+  if (i < 0 || String(rows[i][1]) !== String(password)) {
     logAccess_(userId, i >= 0 ? rows[i][2] : '', 'ログイン失敗');
     return { status: 'error', message: 'IDまたはパスワードが違います' };
   }
