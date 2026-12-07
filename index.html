@@ -3,12 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>広報募集部ポータルくん v1.7.0</title>
+<title>広報募集部ポータルくん v1.8.0</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📣</text></svg>">
 <style>
   * { box-sizing: border-box; }
   body { margin:0; font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif; background:#f0fdf4; color:#14532d; }
   .hidden { display:none !important; }
+  input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+  input[type=number] { -moz-appearance:textfield; appearance:textfield; }
+  .busy-spinner { width:34px; height:34px; margin:0 auto 10px; border:4px solid #bbf7d0; border-top-color:#16a34a; border-radius:50%; animation:busy-spin .8s linear infinite; }
+  @keyframes busy-spin { to { transform:rotate(360deg); } }
 
   /* ---------- ポータル共通ヘッダー ---------- */
   header.portal-header { background:linear-gradient(90deg,#15803d,#16a34a); color:#fff; padding:12px 20px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
@@ -121,7 +125,7 @@
 <header class="portal-header">
   <div class="brand-area">
     <h1 id="headerBrandTitle" title="ポータル画面へ戻る">📣 広報募集部ポータルくん</h1>
-    <span class="version-tag">v1.7.0</span>
+    <span class="version-tag">v1.8.0</span>
   </div>
   <div id="headerUserArea" class="user-info hidden">
     <button type="button" id="backToPortalBtn" class="btn-home hidden">🏠 ポータルへ</button>
@@ -210,7 +214,7 @@
      ======================================================== -->
 <div id="jizenView" class="container hidden">
   <div class="app-title-bar">
-    <h2>事前相談くん v1.7.0</h2>
+    <h2>事前相談くん v1.8.0</h2>
     <button type="button" class="btn-sub hidden" id="exportRecordsBtn">⬇ 全レコードDL</button>
     <button type="button" class="btn-sub hidden" id="initRecordsBtn" style="color:#dc2626;border-color:#fca5a5">🗑 レコード初期化</button>
     <button type="button" class="btn-sub hidden" id="backupBtn">💾 バックアップ</button>
@@ -324,10 +328,10 @@
         </div>
         <div style="flex:1;min-width:230px">
           <table style="width:auto">
-            <tr><th>コース</th><th>最終決定</th></tr>
-            <tr><th>関学</th><td><select id="final-kangaku" style="width:110px"><option value="">―</option><option>〇</option><option>当日次第</option></select></td></tr>
-            <tr><th>エグゼ</th><td><select id="final-exe" style="width:110px"><option value="">―</option><option>〇</option><option>当日次第</option></select></td></tr>
-            <tr><th>特進</th><td><select id="final-tokushin" style="width:110px"><option value="">―</option><option>〇</option><option>当日次第</option></select></td></tr>
+            <tr><th>コース</th><th>最終決定</th><th>特待</th></tr>
+            <tr><th>関学</th><td><select id="final-kangaku" style="width:110px"><option value="">―</option><option>〇</option><option>当日次第</option></select></td><td><span class="tokutai" id="final-tokutai-kangaku" style="display:none"></span></td></tr>
+            <tr><th>エグゼ</th><td><select id="final-exe" style="width:110px"><option value="">―</option><option>〇</option><option>当日次第</option></select></td><td><span class="tokutai" id="final-tokutai-exe" style="display:none"></span></td></tr>
+            <tr><th>特進</th><td><select id="final-tokushin" style="width:110px"><option value="">―</option><option>〇</option><option>当日次第</option></select></td><td><span class="tokutai" id="final-tokutai-tokushin" style="display:none"></span></td></tr>
           </table>
           <p class="note" style="margin-top:8px">相手に伝えるのは「〇」と「当日次第」の2種類だけです（基準に満たなくても入試で合格する可能性があるため、「合格」「不合格」という言い方はしません）。最終決定は一人につき1コースのみです。</p>
           <div style="margin-top:10px">
@@ -540,18 +544,65 @@ function loadSession(){
 function clearSession(){ sessionStorage.removeItem("koho_session"); sessionAuth = { userId: "", teacherName: "", role: "", permissions: {}, portalLinks: null }; }
 
 /* ---------- GAS通信（教務部ポータルくんと同じ方式） ---------- */
+/* サーバーアクセス中表示（0.25秒以上かかった場合だけ中央に出す） */
+let busyCount = 0, busyTimer = null;
+function busyStart(){
+  busyCount++;
+  if (busyCount === 1) busyTimer = setTimeout(() => { const o = $("busy-overlay"); if (o) o.style.display = "flex"; }, 250);
+}
+function busyEnd(){
+  busyCount = Math.max(0, busyCount - 1);
+  if (busyCount === 0){ clearTimeout(busyTimer); const o = $("busy-overlay"); if (o) o.style.display = "none"; }
+}
 async function callGas(payload){
   if (!GAS_WEB_APP_URL) throw new Error("GASのURLが未設定です。index.html 先頭の GAS_WEB_APP_URL に、デプロイしたGASウェブアプリのURLを設定してください。");
-  const res = await fetch(GAS_WEB_APP_URL, {
-    method: "POST",
-    redirect: "follow",
-    headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify(payload)
-  });
-  const text = await res.text();
-  try { return JSON.parse(text); }
-  catch (e) { throw new Error("サーバー応答の解析に失敗しました（GASのデプロイ設定をご確認ください）。"); }
+  busyStart();
+  try {
+    const res = await fetch(GAS_WEB_APP_URL, {
+      method: "POST",
+      redirect: "follow",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+    const text = await res.text();
+    try { return JSON.parse(text); }
+    catch (e) { throw new Error("サーバー応答の解析に失敗しました（GASのデプロイ設定をご確認ください）。"); }
+  } finally { busyEnd(); }
 }
+
+/* 数値入力にフォーカスしたままホイールを回しても値が変わらないようにする */
+document.addEventListener("wheel", () => {
+  const a = document.activeElement;
+  if (a && a.tagName === "INPUT" && a.type === "number") a.blur();
+}, { passive: true });
+
+/* 点数入力グリッドのキー移動: Enter=次の枠、矢印=上下左右の枠（矢印の本来の増減は止める） */
+const GRID_SEL = ".ns-sub, .jt-total, .jt-avg, .cf-ns-sub, .cf-score, .cf-avg";
+document.addEventListener("keydown", e => {
+  const t = e.target;
+  if (!t || !t.matches || !t.matches(GRID_SEL)) return;
+  const key = e.key;
+  if (!["Enter", "ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].includes(key)) return;
+  e.preventDefault();
+  const visible = el => el.offsetParent !== null;
+  if (key === "Enter"){
+    const scope = t.closest("section") || document;
+    const all = [...scope.querySelectorAll(GRID_SEL)].filter(visible);
+    const nx = all[all.indexOf(t) + 1];
+    if (nx){ nx.focus(); nx.select(); }
+    return;
+  }
+  const table = t.closest("table"); if (!table) return;
+  const rows = [...table.querySelectorAll("tr")].filter(tr => visible(tr))
+    .map(tr => [...tr.querySelectorAll("input")].filter(visible)).filter(r => r.length);
+  const ri = rows.findIndex(r => r.includes(t)); if (ri < 0) return;
+  const ci = rows[ri].indexOf(t);
+  const go = (r, c) => { const el = rows[r] && rows[r][c]; if (el){ el.focus(); el.select(); } };
+  if (key === "ArrowRight") go(ri, ci + 1);
+  else if (key === "ArrowLeft") go(ri, ci - 1);
+  else if (key === "ArrowDown") go(ri + 1, ci);
+  else if (key === "ArrowUp") go(ri - 1, ci);
+});
 
 /* ---------- 画面遷移 ---------- */
 function showScreen(name){
@@ -1191,6 +1242,8 @@ $("student").addEventListener("change", () => {
   document.querySelectorAll(".jt-total,.jt-avg").forEach(i => i.addEventListener("input", recalc));
 })();
 
+["final-kangaku", "final-exe", "final-tokushin"].forEach(id => $(id).addEventListener("change", () => recalc()));
+document.querySelectorAll("input[name=shibo]").forEach(r => r.addEventListener("change", () => recalc()));
 $("naishin-term2-toggle").addEventListener("change", () => {
   $("naishin-term2-row").classList.toggle("hidden", !$("naishin-term2-toggle").checked);
   recalc();
@@ -1261,7 +1314,34 @@ function recalc(){
   }).join("") + "</table>";
   if (!currentJuku) html += `<div class="note" style="padding:4px 8px">塾相談リストにない生徒です</div>`;
   $("judge-juku").innerHTML = html;
+  updateFinalTokutai(blocks, nj, jj);
   return { nj, jj };
+}
+/* 最終決定の横の特待表示: 実力テストの特待A/B（コース共通）を優先し、なければ内申のC特待（コース別・専願のみ）。
+   優先順位は A > B > C（A/Bの優先は judgeJitsute が返す単一の最上位ラベルで担保される） */
+function courseTokutai(course, blocks, nj, jj){
+  if (jj.tokutai) return jj.tokutai;
+  const shibo = document.querySelector("input[name=shibo]:checked");
+  if (!shibo || shibo.value !== "専願") return "";
+  const maxFive = Math.max(...blocks.map(b => b.five ?? -1));
+  if (maxFive < 0) return "";
+  let best = "";
+  CRIT.tokutaiNaishin.forEach((t, idx) => {
+    const c = /KG|関学/.test(t.label) ? "kangaku" : /エグゼ/.test(t.label) ? "exe" : (idx === 0 ? "kangaku" : idx === 1 ? "exe" : "");
+    if (c === course && maxFive >= t.five) best = t.label;
+  });
+  return best;
+}
+function updateFinalTokutai(blocks, nj, jj){
+  [["kangaku", "final-kangaku", "final-tokutai-kangaku"],
+   ["exe", "final-exe", "final-tokutai-exe"],
+   ["tokushin", "final-tokushin", "final-tokutai-tokushin"]].forEach(([course, selId, spanId]) => {
+    const sel = $(selId), span = $(spanId);
+    if (!sel || !span) return;
+    const v = sel.value === "〇" ? courseTokutai(course, blocks, nj, jj) : "";
+    span.textContent = v;
+    span.style.display = v ? "" : "none";
+  });
 }
 
 /* ---------- 生徒データの収集 ---------- */
@@ -2135,5 +2215,11 @@ recalc(); renderPending();
 if (loadSession()) setupPortalAfterLogin();
 else showScreen("login");
 </script>
+<div id="busy-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.35);z-index:2000;align-items:center;justify-content:center">
+  <div style="background:#fff;border-radius:12px;padding:20px 28px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,0.25)">
+    <div class="busy-spinner"></div>
+    <div style="font-size:15px;color:#14532d;font-weight:600">サーバーにアクセスしています…</div>
+  </div>
+</div>
 </body>
 </html>
