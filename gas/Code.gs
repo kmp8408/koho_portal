@@ -1,5 +1,5 @@
 /******************************************************
-* 広報募集部ポータルくん v1.6.1 GAS（骨子）
+* 広報募集部ポータルくん v1.7.0 GAS（骨子）
 * - 認証: 共通ユーザーマスター（G列=広報募集部権限）
 *   権限は admin / kouhou / user / 空欄。「空欄」と「user」は別物（2026-12-05 KMP確認）:
 *   ポータルへのログインはマスター登録者全員ができるが、事前相談くんを使えるのは
@@ -445,18 +445,29 @@ function initializeRecords({ userId }) {
 }
 
 /* 全レコード出力（admin のみ）: 記録を1行=1生徒に展開した表データを返す。
-   .xlsx ファイル自体は画面側で組み立てる（UrlFetchApp の追加権限が要らないようにするため） */
+   .xlsx ファイル自体は画面側で組み立てる（UrlFetchApp の追加権限が要らないようにするため）
+   v1.7.0: 内申点の科目別・実力テストの科目別詳細・加点などを追加し、入力データと判定のすべてを出すようにした */
 function exportRecordsData({ userId }) {
   if (!isAdmin(userId)) return { status: 'error', message: '権限がありません' };
   const ss = dataSS();
   const vals = ss.getSheetByName('記録').getDataRange().getValues().slice(1);
   const courses = ['専：関学', '専：エグゼ', '専：特進', '併：関学', '併：エグゼ', '併：特進'];
+  const subs9 = ['国語', '社会', '数学', '理科', '英語', '音楽', '美術', '保体', '技術'];
+  const subs5 = ['国語', '社会', '数学', '理科', '英語'];
   const header = ['連番', '登録日時', '記録者', '学校名', '氏名', '性別', '区分', '塾名・教室名', '相談ID',
     '内申（2学期のみ）5教科', '内申（2学期のみ）9教科', '内申（1・2学期）5教科', '内申（1・2学期）9教科',
     '実力テスト1回目 合計', '実力テスト1回目 平均', '実力テスト2回目 合計', '実力テスト2回目 平均', '実力テスト3回目 合計', '実力テスト3回目 平均']
     .concat(courses.map(c => '内申判定 ' + c))
     .concat(courses.map(c => '実力テスト判定 ' + c))
-    .concat(['特待（内申）', '特待（実力テスト）', '塾相談で○のコース', '最終決定 関学', '最終決定 エグゼ', '最終決定 特進', '属性', '備考', '塾相談リストの氏名', '表記差異', '最終訂正者', '最終訂正日時']);
+    .concat(['特待（内申）', '特待（実力テスト）'])
+    .concat(courses.map(c => '塾相談 ' + c))
+    .concat(['最終決定 関学', '最終決定 エグゼ', '最終決定 特進', '属性', '備考', '塾相談リストの氏名', '表記差異', '最終修正者', '最終修正日時'])
+    .concat(['加点'])
+    .concat(subs9.map(x => '内申（2学期のみ）' + x))
+    .concat(subs9.map(x => '内申（1・2学期）' + x))
+    .concat([1, 2, 3].flatMap(n => ['実力テスト' + n + '回目 合計－平均＋加点', '実力テスト' + n + '回目 加点なし（特待判定用）']))
+    .concat([1, 2, 3].flatMap(n => subs5.map(x => '実力テスト' + n + '回目 ' + x)))
+    .concat([1, 2, 3].flatMap(n => subs5.map(x => '実力テスト' + n + '回目 ' + x + ' 平均')));
   const rows = [header];
   vals.forEach(r => {
     let d = {};
@@ -466,7 +477,13 @@ function exportRecordsData({ userId }) {
     const b12 = nb.length >= 2 ? nb[1] : (nb[0] || null);
     const jt = i => (d.jitsute && d.jitsute[i]) || {};
     const attrs = d.attrs ? [['カトリック', d.attrs.catholic], ['兄弟', d.attrs.sibling], ['卒業生', d.attrs.grad]].filter(x => x[1]).map(x => x[0]).join('・') : '';
-    const jukuMarks = Array.isArray(d.judgeJuku) ? courses.filter((c, i) => d.judgeJuku[i]).join('・') : '';
+    const subVals = b => subs9.map((_, k) => (b && Array.isArray(b.subs) && b.subs[k] != null) ? b.subs[k] : '');
+    const diffRaw = [0, 1, 2].flatMap(i => { const s = jt(i); return [s.diff != null ? s.diff : '', s.raw != null ? s.raw : '']; });
+    const detPart = key => [0, 1, 2].flatMap(i => {
+      const det = jt(i).detail || {};
+      const arr = Array.isArray(det[key]) ? det[key] : [];
+      return subs5.map((_, k) => arr[k] != null ? arr[k] : '');
+    });
     rows.push([r[0], r[1] ? Utilities.formatDate(new Date(r[1]), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm:ss') : '', d.registeredByName || r[2] || '',
       d.school || '', d.name || '', d.sex || '', d.shibo || '', d.jukuName || '', d.soudanId || '',
       bT2 ? (bT2.five != null ? bT2.five : '') : '', bT2 ? (bT2.nine != null ? bT2.nine : '') : '',
@@ -476,9 +493,16 @@ function exportRecordsData({ userId }) {
       jt(2).total != null ? jt(2).total : '', jt(2).avg != null ? jt(2).avg : '']
       .concat(courses.map((c, i) => (d.judgeNaishin || [])[i] || ''))
       .concat(courses.map((c, i) => (d.judgeJitsute || [])[i] || ''))
-      .concat([d.tokutaiNaishin || '', d.tokutaiJitsute || '', jukuMarks,
-        (d.final || {}).kangaku || '', (d.final || {}).exe || '', (d.final || {}).tokushin || '',
-        attrs, d.biko || d.comment || '', d.jukuLinkedName || '', d.jukuSpellingDiff ? 'あり' : '', d.updatedByName || '', d.updatedAt || '']));
+      .concat([d.tokutaiNaishin || '', d.tokutaiJitsute || ''])
+      .concat(courses.map((c, i) => (Array.isArray(d.judgeJuku) && d.judgeJuku[i]) ? '○' : ''))
+      .concat([(d.final || {}).kangaku || '', (d.final || {}).exe || '', (d.final || {}).tokushin || '',
+        attrs, d.biko || d.comment || '', d.jukuLinkedName || '', d.jukuSpellingDiff ? 'あり' : '', d.updatedByName || '', d.updatedAt || ''])
+      .concat([d.katen != null ? d.katen : ''])
+      .concat(subVals(bT2))
+      .concat(subVals(b12))
+      .concat(diffRaw)
+      .concat(detPart('scores'))
+      .concat(detPart('avgs')));
   });
   return { status: 'ok', count: rows.length - 1, headers: header, rows: rows.slice(1) };
 }

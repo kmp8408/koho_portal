@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>広報募集部ポータルくん v1.6.1</title>
+<title>広報募集部ポータルくん v1.7.0</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📣</text></svg>">
 <style>
   * { box-sizing: border-box; }
@@ -121,7 +121,7 @@
 <header class="portal-header">
   <div class="brand-area">
     <h1 id="headerBrandTitle" title="ポータル画面へ戻る">📣 広報募集部ポータルくん</h1>
-    <span class="version-tag">v1.6.1</span>
+    <span class="version-tag">v1.7.0</span>
   </div>
   <div id="headerUserArea" class="user-info hidden">
     <button type="button" id="backToPortalBtn" class="btn-home hidden">🏠 ポータルへ</button>
@@ -210,7 +210,7 @@
      ======================================================== -->
 <div id="jizenView" class="container hidden">
   <div class="app-title-bar">
-    <h2>事前相談くん v1.6.1</h2>
+    <h2>事前相談くん v1.7.0</h2>
     <button type="button" class="btn-sub hidden" id="exportRecordsBtn">⬇ 全レコードDL</button>
     <button type="button" class="btn-sub hidden" id="initRecordsBtn" style="color:#dc2626;border-color:#fca5a5">🗑 レコード初期化</button>
     <button type="button" class="btn-sub hidden" id="backupBtn">💾 バックアップ</button>
@@ -283,7 +283,7 @@
         <tr data-sit="1"><th>2回目</th><td><input type="number" class="jt-total"></td><td><input type="number" class="jt-avg"></td><td class="jt-diff">―</td><td class="jt-diff-raw">―</td></tr>
         <tr data-sit="2"><th>3回目</th><td><input type="number" class="jt-total"></td><td><input type="number" class="jt-avg"></td><td class="jt-diff">―</td><td class="jt-diff-raw">―</td></tr>
       </table>
-      <p class="note">「次の生徒」では平均点は残ります（同じ学校では共通のため）。各教科ごとの詳細は確認モードで入力できます。</p>
+      <p class="note">「この生徒をリストに追加」では平均点は残ります（同じ学校では共通のため）。各教科ごとの詳細は確認モードで入力できます。</p>
     </section>
 
     <section class="card">
@@ -297,54 +297,61 @@
 
     <section class="card">
       <h2>6. 最終決定</h2>
-      <div class="row">
-        <div>
-          <label>志望区分</label>
-          <div class="radio-line">
-            <label><input type="radio" name="shibo" value="専願"> 専願</label>
-            <label><input type="radio" name="shibo" value="併願"> 併願</label>
+      <div style="display:flex;gap:20px;flex-wrap:wrap">
+        <div style="display:flex;flex-direction:column;gap:12px;min-width:150px">
+          <div>
+            <label>志望区分</label>
+            <div class="radio-line" style="flex-direction:column;align-items:flex-start;gap:2px">
+              <label><input type="radio" name="shibo" value="専願"> 専願</label>
+              <label><input type="radio" name="shibo" value="併願"> 併願</label>
+            </div>
+          </div>
+          <div>
+            <label>性別</label>
+            <div class="radio-line" style="flex-direction:column;align-items:flex-start;gap:2px">
+              <label><input type="radio" name="sex" value="男"> 男</label>
+              <label><input type="radio" name="sex" value="女"> 女</label>
+            </div>
+          </div>
+          <div>
+            <label>属性</label>
+            <div class="radio-line" style="flex-direction:column;align-items:flex-start;gap:2px">
+              <label><input type="checkbox" id="attr-catholic"> カトリック</label>
+              <label><input type="checkbox" id="attr-sibling"> 兄弟</label>
+              <label><input type="checkbox" id="attr-grad"> 卒業生</label>
+            </div>
           </div>
         </div>
-        <div>
-          <label>性別</label>
-          <div class="radio-line">
-            <label><input type="radio" name="sex" value="男"> 男</label>
-            <label><input type="radio" name="sex" value="女"> 女</label>
-          </div>
-        </div>
-        <div>
-          <label>属性</label>
-          <div class="radio-line">
-            <label><input type="checkbox" id="attr-catholic"> カトリック</label>
-            <label><input type="checkbox" id="attr-sibling"> 兄弟</label>
-            <label><input type="checkbox" id="attr-grad"> 卒業生</label>
+        <div style="flex:1;min-width:230px">
+          <table style="width:auto">
+            <tr><th>コース</th><th>最終決定</th></tr>
+            <tr><th>関学</th><td><select id="final-kangaku" style="width:110px"><option value="">―</option><option>〇</option><option>当日次第</option></select></td></tr>
+            <tr><th>エグゼ</th><td><select id="final-exe" style="width:110px"><option value="">―</option><option>〇</option><option>当日次第</option></select></td></tr>
+            <tr><th>特進</th><td><select id="final-tokushin" style="width:110px"><option value="">―</option><option>〇</option><option>当日次第</option></select></td></tr>
+          </table>
+          <p class="note" style="margin-top:8px">相手に伝えるのは「〇」と「当日次第」の2種類だけです（基準に満たなくても入試で合格する可能性があるため、「合格」「不合格」という言い方はしません）。最終決定は一人につき1コースのみです。</p>
+          <div style="margin-top:10px">
+            <label>備考欄</label>
+            <textarea id="biko" rows="3" placeholder="塾相談リストにコメントがあればここに表示されます。当日の内容はここに追記してください"></textarea>
           </div>
         </div>
       </div>
-      <p class="note" style="margin-top:8px">相手に伝えるのは「〇」と「当日次第」の2種類だけです（基準に満たなくても入試で合格する可能性があるため、「合格」「不合格」という言い方はしません）。最終決定は一人につき1コースのみです。</p>
-      <div style="margin-top:10px">
-        <label>備考欄</label>
-        <textarea id="biko" rows="2" placeholder="塾相談リストにコメントがあればここに表示されます。当日の内容はここに追記してください"></textarea>
-      </div>
-      <table style="margin-top:10px">
-        <tr><th>コース</th><th>最終決定</th></tr>
-        <tr><th>関学</th><td><select id="final-kangaku"><option value="">―</option><option>〇</option><option>当日次第</option></select></td></tr>
-        <tr><th>エグゼ</th><td><select id="final-exe"><option value="">―</option><option>〇</option><option>当日次第</option></select></td></tr>
-        <tr><th>特進</th><td><select id="final-tokushin"><option value="">―</option><option>〇</option><option>当日次第</option></select></td></tr>
-      </table>
     </section>
 
     <section class="card">
+      <p id="editing-notice" class="hidden" style="background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:8px;padding:8px 10px;font-size:13px;margin:0 0 10px">編集中：<span id="editing-name"></span> さんのデータを表示しています。「この生徒をリストに追加」を押すと上書きします。</p>
       <div class="row">
-        <button class="btn btn-next" onclick="nextStudent()">次の生徒 ＞</button>
-        <button class="btn btn-finish" onclick="finishSchool()">この学校は終了</button>
+        <button class="btn btn-next" onclick="addStudentToList()">この生徒をリストに追加</button>
         <button class="btn" style="background:#6b7280" onclick="allClearInput()">オールクリア</button>
       </div>
-      <p class="note">「次の生徒」：学校名と実力テストの平均点は残して、他の入力を消します。「この学校は終了」：確認のうえ、下のリスト全員分を登録して全て空欄にします。「オールクリア」：学校名も含めて入力中の内容をすべて消します（下の入力済みリストは消えません）。</p>
+      <p class="note">「この生徒をリストに追加」：学校名と実力テストの平均点は残して、他の入力を消します。「この学校は終了」（下のリストの横のボタン）：確認のうえ、リスト全員分を登録して全て空欄にします。「オールクリア」：学校名も含めて入力中の内容をすべて消します（入力済みリストは消えません）。</p>
     </section>
 
     <section class="card">
-      <h2>この学校の入力済みリスト（<span id="pending-count">0</span>名）</h2>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <h2 style="margin:0">この学校の入力済みリスト（<span id="pending-count">0</span>名）</h2>
+        <button class="btn btn-finish" onclick="finishSchool()">この学校は終了</button>
+      </div>
       <table class="list-table" id="pending-table">
         <tr><th>氏名</th><th>性別</th><th>区分</th><th>関学</th><th>エグゼ</th><th>特進</th><th>特待</th><th>備考欄</th><th></th></tr>
       </table>
@@ -362,14 +369,14 @@
       <div id="confirm-list" style="margin-top:12px"></div>
     </section>
     <section class="card hidden" id="confirm-detail-card">
-      <h2>詳細・訂正：<span id="confirm-student-name"></span></h2>
+      <h2>詳細・修正：<span id="confirm-student-name"></span></h2>
       <div id="confirm-detail"></div>
       <h3 style="color:#166534">内申点</h3>
       <div id="confirm-naishin"></div>
       <h3 style="color:#166534">実力テスト詳細（各教科の点数と平均点）</h3>
       <div id="confirm-jitsute-detail"></div>
       <div class="row" style="margin-top:12px">
-        <button class="btn btn-next" onclick="saveConfirm()">訂正を保存</button>
+        <button class="btn btn-next" onclick="saveConfirm()">修正を保存</button>
         <button class="btn hidden" id="cf-delete-btn" style="background:#dc2626" onclick="deleteConfirmRecord()">この登録を削除する</button>
       </div>
       <p class="note">詳細を入力すると合計点・平均点が自動計算され、実力テスト判定も更新されます。</p>
@@ -1284,6 +1291,13 @@ function collectStudent(){
     final: { kangaku: $("final-kangaku").value, exe: $("final-exe").value, tokushin: $("final-tokushin").value },
   };
 }
+/* 入力済みリストの編集中インデックス（-1 = 編集中ではない） */
+let editingPendingIndex = -1;
+function setEditingNotice(){
+  const on = editingPendingIndex >= 0 && pending[editingPendingIndex];
+  $("editing-notice").classList.toggle("hidden", !on);
+  if (on) $("editing-name").textContent = pending[editingPendingIndex].name;
+}
 function renderPending(){
   $("pending-count").textContent = pending.length;
   const t = $("pending-table");
@@ -1293,13 +1307,77 @@ function renderPending(){
     const tokutai = p.tokutaiJitsute || p.tokutaiNaishin || "―";
     tr.innerHTML = `<td>${esc(p.name)}</td><td>${esc(p.sex)}</td><td>${esc(p.shibo)}</td><td>${esc(p.final.kangaku)}</td><td>${esc(p.final.exe)}</td><td>${esc(p.final.tokushin)}</td><td>${esc(tokutai)}</td><td>${esc(p.biko || "")}</td>`;
     const td = document.createElement("td");
+    const bd = document.createElement("button"); bd.className = "btn-sub"; bd.textContent = "詳細";
+    bd.onclick = () => loadPendingToForm(i);
     const b = document.createElement("button"); b.className = "btn-sub"; b.textContent = "削除";
-    b.onclick = () => { pending.splice(i,1); renderPending(); };
-    td.appendChild(b); tr.appendChild(td); t.appendChild(tr);
+    b.onclick = () => {
+      pending.splice(i,1);
+      if (editingPendingIndex === i){ editingPendingIndex = -1; }
+      else if (editingPendingIndex > i){ editingPendingIndex--; }
+      setEditingNotice();
+      renderPending();
+    };
+    td.appendChild(bd); td.appendChild(document.createTextNode(" ")); td.appendChild(b); tr.appendChild(td); t.appendChild(tr);
   });
 }
+/* リストの生徒を入力フォームに戻す（そのまま修正できるようにする） */
+function loadPendingToForm(i){
+  const p = pending[i];
+  if (!p) return;
+  if (editingPendingIndex < 0){
+    const cur = collectStudent();
+    if (cur.name && !confirm("入力中の生徒データがあります。破棄して、リストの生徒データを表示しますか？")) return;
+  }
+  editingPendingIndex = i;
+  $("school").value = p.school || ""; schoolConfirmed = true; onSchoolSet();
+  $("student").value = p.name || "";
+  $("juku-name").value = p.jukuName || "";
+  $("soudan-id").value = p.soudanId || "";
+  // 塾相談リストとの連携状態を復元する
+  currentJuku = null; bikoAuto = ""; jukuSpellingDiff = !!p.jukuSpellingDiff;
+  if (p.jukuLinkedName){
+    const m = JUKU.find(j => j.school === p.school && j.name === p.jukuLinkedName);
+    if (m){ currentJuku = m; bikoAuto = m.biko || ""; }
+  }
+  updateLinkChip();
+  $("biko").value = p.biko || "";
+  // 内申点: 記録が2ブロックなら [2学期のみ, 1・2学期]、1ブロックなら [1・2学期]
+  const nb = Array.isArray(p.naishin) ? p.naishin : [];
+  const rows = [...document.querySelectorAll("#naishin-table tr[data-block]")];
+  const rowT2 = rows.find(tr => tr.dataset.block === "0");
+  const row12 = rows.find(tr => tr.dataset.block !== "0");
+  const fillBlock = (tr, block) => { if (!tr) return; [...tr.querySelectorAll(".ns-sub")].forEach((inp, k) => { inp.value = (block && Array.isArray(block.subs) && block.subs[k] != null) ? block.subs[k] : ""; }); };
+  if (nb.length >= 2){
+    $("naishin-term2-toggle").checked = true;
+    $("naishin-term2-row").classList.remove("hidden");
+    fillBlock(rowT2, nb[0]); fillBlock(row12, nb[1]);
+  } else {
+    $("naishin-term2-toggle").checked = false;
+    $("naishin-term2-row").classList.add("hidden");
+    fillBlock(rowT2, null); fillBlock(row12, nb[0] || null);
+  }
+  // 実力テスト（合計・平均のみ。科目別詳細は記録側に保持される）
+  const jtRows = [...document.querySelectorAll("#jitsute-table tr[data-sit]")];
+  jtRows.forEach((tr, s) => {
+    const sit = (p.jitsute && p.jitsute[s]) || {};
+    tr.querySelector(".jt-total").value = sit.total != null ? sit.total : "";
+    tr.querySelector(".jt-avg").value = sit.avg != null ? sit.avg : "";
+  });
+  document.querySelectorAll("input[name=sex]").forEach(r => r.checked = r.value === p.sex);
+  document.querySelectorAll("input[name=shibo]").forEach(r => r.checked = r.value === p.shibo);
+  $("attr-catholic").checked = !!(p.attrs && p.attrs.catholic);
+  $("attr-sibling").checked = !!(p.attrs && p.attrs.sibling);
+  $("attr-grad").checked = !!(p.attrs && p.attrs.grad);
+  $("final-kangaku").value = (p.final && p.final.kangaku) || "";
+  $("final-exe").value = (p.final && p.final.exe) || "";
+  $("final-tokushin").value = (p.final && p.final.tokushin) || "";
+  setEditingNotice();
+  recalc();
+  $("school").scrollIntoView({ behavior: "smooth", block: "center" });
+  setTimeout(() => $("student").focus(), 350);
+}
 
-/* ---------- 次の生徒 / 学校終了 ---------- */
+/* ---------- リストに追加 / 学校終了 ---------- */
 function clearStudentFields(keepAvg){
   const avgs = [...document.querySelectorAll(".jt-avg")].map(i => i.value);
   $("student").value = ""; $("juku-name").value = ""; $("soudan-id").value = ""; $("biko").value = "";
@@ -1336,6 +1414,7 @@ function batchIdOf(list){
 /* オールクリア: 学校名も含めて入力中の内容をすべて消す（入力済みリストは残す） */
 function allClearInput(){
   if (!confirm("入力中の内容（学校名・生徒・内申点・実力テスト・最終決定など）をすべて消します。よろしいですか？\n※下の「入力済みリスト」は消えません。")) return;
+  editingPendingIndex = -1; setEditingNotice();
   $("school").value = ""; schoolConfirmed = false;
   $("juku-flag").classList.add("hidden"); $("katen-view").textContent = "―";
   $("naishin-term2-toggle").checked = false;
@@ -1345,27 +1424,44 @@ function allClearInput(){
   recalc();
   $("school").focus();
 }
-function nextStudent(){
+function addStudentToList(){
   const st = collectStudent();
   if (!st.name){ alert("生徒氏名を入力してください。"); return; }
   if (!st.school){ alert("中学校を先に入力してください。"); return; }
   if (!validateFinal(st)) return;
+  if (editingPendingIndex >= 0 && pending[editingPendingIndex]){
+    const old = pending[editingPendingIndex];
+    if (!confirm(`リストの「${old.name}」さんのデータを上書きしますか？`)) return;
+    // 確認モードで入れた実力テストの科目別詳細は、フォームでは扱わないので引き継ぐ
+    st.jitsute = st.jitsute.map((s, i) => ({ ...s, detail: (old.jitsute && old.jitsute[i] && old.jitsute[i].detail) || null }));
+    pending[editingPendingIndex] = st;
+    editingPendingIndex = -1; setEditingNotice();
+    renderPending();
+    clearStudentFields(true);
+    return;
+  }
   pending.push(st); renderPending();
   clearStudentFields(true);
 }
 function finishSchool(){
+  if (editingPendingIndex >= 0){
+    alert("編集中の生徒がいます。「この生徒をリストに追加」で上書きするか、オールクリアで編集を取り消してください。");
+    return;
+  }
   const st = collectStudent();
-  if (st.name && !validateFinal(st)) return;
+  if (st.name){
+    alert("入力中の生徒はまだリストに入っていません。先に「この生徒をリストに追加」を押してください。");
+    return;
+  }
   const list = pending.slice();
-  if (st.name) list.push(st);
-  if (!list.length){ alert("入力済みの生徒がいません。"); return; }
-  if (!st.school && !list[0].school){ alert("中学校を入力してください。"); return; }
+  if (!list.length){ alert("登録する生徒がリストにいません。"); return; }
+  if (!list[0].school){ alert("中学校を入力してください。"); return; }
   showModal(`「${dispSchool(list[0].school)}」の ${list.length} 名分を登録して、入力をすべてクリアします。いいですか？`, async ok => {
     if (!ok) return;
     try {
       const res = await callGas({ action: "registerRecords", userId: sessionAuth.userId, records: list, batchId: batchIdOf(list) });
       if (res.status !== "ok"){ alert(res.message || "登録に失敗しました。入力内容はそのまま残っています。"); return; }
-      pending = []; renderPending();
+      pending = []; editingPendingIndex = -1; setEditingNotice(); renderPending();
       $("school").value = ""; schoolConfirmed = false;
       $("juku-flag").classList.add("hidden"); $("katen-view").textContent = "―";
       clearStudentFields(false);
@@ -1415,7 +1511,7 @@ function renderConfirmList(school){
   if (!confirmRecords.length){ el.innerHTML = "<p>この学校の登録レコードはありません。</p>"; return; }
   el.innerHTML = `<table class="list-table"><tr><th>連番</th><th>氏名</th><th>性別</th><th>区分</th><th>関学</th><th>エグゼ</th><th>特進</th><th>登録日時</th><th>記録者</th><th></th></tr>` +
     confirmRecords.map((x, i) => { const r = x.data || {};
-      return `<tr><td>${x.seq}</td><td>${esc(r.name)}</td><td>${esc(r.sex)}</td><td>${esc(r.shibo)}</td><td>${esc(r.final ? r.final.kangaku : "")}</td><td>${esc(r.final ? r.final.exe : "")}</td><td>${esc(r.final ? r.final.tokushin : "")}</td><td>${esc(fmtDate(x.registeredAt))}</td><td>${esc(r.registeredByName || x.userId || "")}</td><td><button class="btn-sub cf-open-btn" data-i="${i}">詳細・訂正</button></td></tr>`;
+      return `<tr><td>${x.seq}</td><td>${esc(r.name)}</td><td>${esc(r.sex)}</td><td>${esc(r.shibo)}</td><td>${esc(r.final ? r.final.kangaku : "")}</td><td>${esc(r.final ? r.final.exe : "")}</td><td>${esc(r.final ? r.final.tokushin : "")}</td><td>${esc(fmtDate(x.registeredAt))}</td><td>${esc(r.registeredByName || x.userId || "")}</td><td><button class="btn-sub cf-open-btn" data-i="${i}">詳細・修正</button></td></tr>`;
     }).join("") + "</table>";
   el.querySelectorAll(".cf-open-btn").forEach(b => b.addEventListener("click", () => openConfirm(Number(b.dataset.i))));
 }
@@ -1427,7 +1523,7 @@ function openConfirm(idx){
   $("confirm-detail-card").classList.remove("hidden");
   $("confirm-student-name").textContent = `${r.name}（${dispSchool(r.school)}）`;
   $("confirm-detail").innerHTML = `
-    <p style="margin:0 0 8px">記録者：${esc(r.registeredByName || confirmRecords[idx].userId || "―")}（登録日時：${esc(r.registeredAt || fmtDate(confirmRecords[idx].registeredAt))}）${r.updatedByName ? `　最終訂正：${esc(r.updatedByName)}（${esc(r.updatedAt || "")}）` : ""}</p>
+    <p style="margin:0 0 8px">記録者：${esc(r.registeredByName || confirmRecords[idx].userId || "―")}（登録日時：${esc(r.registeredAt || fmtDate(confirmRecords[idx].registeredAt))}）${r.updatedByName ? `　最終修正：${esc(r.updatedByName)}（${esc(r.updatedAt || "")}）` : ""}</p>
     <div class="row">
       <div><label>氏名</label><input type="text" id="cf-name" value="${esc(r.name)}"></div>
       <div><label>性別</label><select id="cf-sex"><option ${r.sex==="男"?"selected":""}>男</option><option ${r.sex==="女"?"selected":""}>女</option></select></div>
