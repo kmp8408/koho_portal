@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>広報募集部ポータルくん v1.8.1</title>
+<title>広報募集部ポータルくん v1.9.0</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📣</text></svg>">
 <style>
   * { box-sizing: border-box; }
@@ -125,7 +125,7 @@
 <header class="portal-header">
   <div class="brand-area">
     <h1 id="headerBrandTitle" title="ポータル画面へ戻る">📣 広報募集部ポータルくん</h1>
-    <span class="version-tag">v1.8.1</span>
+    <span class="version-tag">v1.9.0</span>
   </div>
   <div id="headerUserArea" class="user-info hidden">
     <button type="button" id="backToPortalBtn" class="btn-home hidden">🏠 ポータルへ</button>
@@ -214,18 +214,18 @@
      ======================================================== -->
 <div id="jizenView" class="container hidden">
   <div class="app-title-bar">
-    <h2>事前相談くん v1.8.1</h2>
+    <h2>事前相談くん v1.9.0</h2>
+    <button type="button" class="btn-sub hidden" id="summaryDlBtn">⬇ 集計DL</button>
     <button type="button" class="btn-sub hidden" id="exportRecordsBtn">⬇ 全レコードDL</button>
     <button type="button" class="btn-sub hidden" id="initRecordsBtn" style="color:#dc2626;border-color:#fca5a5">🗑 レコード初期化</button>
     <button type="button" class="btn-sub hidden" id="backupBtn">💾 バックアップ</button>
-    <button type="button" class="btn-sub" onclick="showScreen('portal')">🏠 ポータルへ戻る</button>
   </div>
   <div id="jizen-status" class="status-msg"></div>
 
   <div class="tabs">
     <button id="tab-input" class="active" onclick="showMode('input')">入力モード</button>
     <button id="tab-confirm" onclick="showMode('confirm')">確認モード</button>
-    <button id="tab-admin" onclick="showMode('admin')">管理・設定</button>
+    <button id="tab-admin" onclick="showMode('admin')">設定・集計</button>
     <button id="tab-juku" class="hidden" onclick="showMode('juku')">塾リスト</button>
   </div>
 
@@ -387,7 +387,7 @@
     </section>
   </div>
 
-  <!-- ================= 管理・設定 ================= -->
+  <!-- ================= 設定・集計 ================= -->
   <div id="mode-admin" class="hidden">
     <p class="note" style="margin-bottom:10px">この画面は閲覧できます。数値や学校名などの編集は、編集できる方だけが、各カードの編集スイッチをオンにしたときに行えます（初期状態はオフです）。</p>
     <div id="admin-body">
@@ -445,7 +445,10 @@
       <section class="card">
         <h2>学校リスト / 塾相談リスト / 集計</h2>
         <div id="admin-stats"></div>
-        <h3 style="color:#166534">集計（登録済みレコード）</h3>
+        <div style="display:flex;align-items:center;gap:10px">
+          <h3 style="color:#166534;margin:0">集計（登録済みレコード）</h3>
+          <button type="button" class="btn-sub" id="summaryDlBtnIn">⬇ 集計DL</button>
+        </div>
         <div id="admin-summary"></div>
       </section>
     </div>
@@ -803,12 +806,15 @@ $("tileJizen").addEventListener("click", () => {
   $("tab-juku").classList.toggle("hidden", !["kouhou", "admin"].includes(sessionAuth.role));
   // 全レコードDL・レコード初期化は admin のときだけ表示する（サーバー側でも admin 必須）
   const isAdmin = sessionAuth.role === "admin";
+  $("summaryDlBtn").classList.toggle("hidden", !isAdmin);
   $("exportRecordsBtn").classList.toggle("hidden", !isAdmin);
   $("initRecordsBtn").classList.toggle("hidden", !isAdmin);
   $("backupBtn").classList.toggle("hidden", !isAdmin);
   $("juku-clear-btn").classList.toggle("hidden", !isAdmin);
   showScreen("jizen");
 });
+$("summaryDlBtn").addEventListener("click", downloadSummary);
+$("summaryDlBtnIn").addEventListener("click", downloadSummary);
 $("exportRecordsBtn").addEventListener("click", async () => {
   try {
     const res = await callGas({ action: "exportRecordsData", userId: sessionAuth.userId });
@@ -821,7 +827,7 @@ $("exportRecordsBtn").addEventListener("click", async () => {
   } catch (err) { alert("通信エラー: " + err.message); }
 });
 /* 最小構成の .xlsx を画面側で組み立てる（外部ライブラリ・追加権限なしで本物のExcelファイルを出す） */
-function buildXlsxBlob(headers, rows){
+function buildXlsxBlob(headers, rows, sheetName){
   const escX = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const colName = n => { let s = ""; n++; while (n > 0){ const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
   const cell = (v, ref) => (v === "" || v == null) ? `<c r="${ref}"/>`
@@ -832,7 +838,7 @@ function buildXlsxBlob(headers, rows){
   const files = [
     ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`],
     ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="全レコード" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+    ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${escX(sheetName || "全レコード")}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
     ["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`],
     ["xl/worksheets/sheet1.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData></worksheet>`]
   ];
@@ -1763,7 +1769,7 @@ async function saveConfirm(){
   } catch (err) { alert("通信エラー: " + err.message); }
 }
 
-/* ---------- 管理・設定 ---------- */
+/* ---------- 設定・集計 ---------- */
 $("katen-search").addEventListener("input", renderKatenList);
 $("school-search").addEventListener("input", renderSchoolList);
 $("school-filter").addEventListener("change", renderSchoolList);
@@ -1957,6 +1963,50 @@ function renderAdminSummary(){
     Object.entries(bySchool).map(([s, n]) => `<tr><td>${esc(dispSchool(s))}</td><td>${n}</td></tr>`).join("") +
     `</table><p style="margin-top:8px">登録総数 ${sm.total}名</p>`;
   el.innerHTML = html;
+}
+
+/* 集計をExcelでダウンロードする（画面の集計と同じ内容を1シートに並べる） */
+async function downloadSummary(){
+  try {
+    if (!summaryData){
+      const sm = await callGas({ action: "getSummary", userId: sessionAuth.userId });
+      if (sm.status !== "ok"){ alert(sm.message || "集計を取得できませんでした。"); return; }
+      summaryData = sm;
+    }
+    const sm = summaryData;
+    if (!sm.total){ alert("登録済みレコードはまだありません。"); return; }
+    const z = c => c ? [c.total || 0, c.male || 0, c.female || 0] : [0, 0, 0];
+    const pv = sm.pivot || {};
+    const sub = pv.subtotal || {};
+    const rows = [
+      ["登録総数（名）", sm.total],
+      [],
+      ["最終決定＝〇の内訳", "人数", "男", "女"],
+      ["専願"].concat(z(sub.sen)),
+      ["併願"].concat(z(sub.hei)),
+      ["合計"].concat(z(sub.grand)),
+      [],
+      ["コース別の内訳（最終決定＝〇）", "専願", "専願 男", "専願 女", "併願", "併願 男", "併願 女", "小計", "小計 男", "小計 女"]
+    ];
+    [["関学", "kangaku"], ["エグゼ", "exe"], ["特進", "tokushin"]].forEach(([label, key]) => {
+      const pp = pv[key] || {};
+      rows.push([label].concat(z(pp.sen), z(pp.hei), z(pp.subtotal)));
+    });
+    rows.push(["小計"].concat(z(sub.sen), z(sub.hei), z(sub.grand)));
+    rows.push([], ["学校別", "人数"]);
+    Object.entries(sm.bySchool || {}).forEach(([s, n]) => rows.push([dispSchool(s), n]));
+    const diffs = Array.isArray(sm.spellingDiff) ? sm.spellingDiff : [];
+    if (diffs.length){
+      rows.push([], ["塾相談リストとの表記差異", "記録した氏名（中学校データ）", "塾相談リストの表記"]);
+      diffs.forEach(d => rows.push([dispSchool(d.school || ""), d.name || "", d.jukuName || ""]));
+    }
+    const blob = buildXlsxBlob(["事前相談くん 集計"], rows, "集計");
+    const today = new Date();
+    const ymd = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "事前相談くん集計_" + ymd + ".xlsx"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } catch (err) { alert("通信エラー: " + err.message); }
 }
 
 /* ---------- CSVダウンロード／アップロード（判定基準・加点リスト・学校リスト） ---------- */
