@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>広報募集部ポータルくん v1.11.0</title>
+<title>広報募集部ポータルくん v1.12.0</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📣</text></svg>">
 <style>
   * { box-sizing: border-box; }
@@ -125,7 +125,7 @@
 <header class="portal-header">
   <div class="brand-area">
     <h1 id="headerBrandTitle" title="ポータル画面へ戻る">📣 広報募集部ポータルくん</h1>
-    <span class="version-tag">v1.11.0</span>
+    <span class="version-tag">v1.12.0</span>
   </div>
   <div id="headerUserArea" class="user-info hidden">
     <button type="button" id="backToPortalBtn" class="btn-home hidden">🏠 ポータルへ</button>
@@ -214,7 +214,7 @@
      ======================================================== -->
 <div id="jizenView" class="container hidden">
   <div class="app-title-bar">
-    <h2>事前相談くん v1.11.0</h2>
+    <h2>事前相談くん v1.12.0</h2>
     <button type="button" class="btn-sub hidden" id="summaryDlBtn">⬇ 集計DL</button>
     <button type="button" class="btn-sub hidden" id="exportRecordsBtn">⬇ 全レコードDL</button>
     <button type="button" class="btn-sub hidden" id="initRecordsBtn" style="color:#dc2626;border-color:#fca5a5">🗑 レコード初期化</button>
@@ -367,11 +367,11 @@
   <!-- ================= 確認モード ================= -->
   <div id="mode-confirm" class="hidden">
     <section class="card">
-      <h2>確認モード：学校名で検索</h2>
-      <div class="ac-wrap" style="max-width:480px">
-        <input type="text" id="confirm-school" autocomplete="off" placeholder="学校名を入力">
-        <div class="ac-list hidden" id="confirm-ac"></div>
+      <h2>確認モード：学校を選んでください</h2>
+      <div style="max-width:480px">
+        <input type="text" id="confirm-school" autocomplete="off" placeholder="学校名で絞り込み">
       </div>
+      <div id="confirm-schools" style="margin-top:12px"></div>
       <div id="confirm-list" style="margin-top:12px"></div>
     </section>
     <section class="card hidden" id="confirm-detail-card">
@@ -1622,14 +1622,41 @@ function showMode(m){
   $("tab-confirm").classList.toggle("active", m === "confirm");
   $("tab-admin").classList.toggle("active", m === "admin");
   $("tab-juku").classList.toggle("active", m === "juku");
+  if (m === "confirm") loadConfirmSchools();
   if (m === "admin") renderAdmin();
   if (m === "juku") loadJukuTab();
 }
 
 /* ---------- 確認モード ---------- */
-attachAC($("confirm-school"), $("confirm-ac"),
-  q => allSchools().filter(s => matchText(s, q)).map(s => ({label: dispSchool(s), value: s})),
-  it => { $("confirm-school").value = it.value; loadConfirmList(it.value); });
+/* 確認モード: 登録のある学校だけを一覧表示し、選ぶと生徒一覧を開く。検索欄は一覧の絞り込み */
+let confirmSchoolEntries = [];
+$("confirm-school").addEventListener("input", () => { if (summaryData) renderConfirmSchools(); });
+async function loadConfirmSchools(){
+  const el = $("confirm-schools");
+  el.innerHTML = "<p>読み込み中...</p>";
+  try {
+    const sm = await callGas({ action: "getSummary", userId: sessionAuth.userId });
+    if (sm.status !== "ok"){ el.innerHTML = "<p>学校リストを取得できませんでした。</p>"; return; }
+    summaryData = sm;
+    renderConfirmSchools();
+  } catch (err) { el.innerHTML = "<p>通信エラー: " + esc(err.message) + "</p>"; }
+}
+function renderConfirmSchools(){
+  const el = $("confirm-schools");
+  const bySchool = (summaryData && summaryData.bySchool) || {};
+  const all = Object.entries(bySchool);
+  if (!all.length){ el.innerHTML = "<p>登録のある学校はまだありません。</p>"; confirmSchoolEntries = []; return; }
+  const q = $("confirm-school").value.trim();
+  confirmSchoolEntries = q ? all.filter(([s]) => matchText(s, q)) : all;
+  if (!confirmSchoolEntries.length){ el.innerHTML = "<p>該当する学校がありません。</p>"; return; }
+  el.innerHTML = `<table class="list-table"><tr><th>学校名</th><th>登録件数</th><th></th></tr>` +
+    confirmSchoolEntries.map(([s, n], i) => `<tr><td>${esc(dispSchool(s))}</td><td>${n}名</td><td><button type="button" class="btn-sub cf-school-btn" data-i="${i}">生徒一覧</button></td></tr>`).join("") + `</table>`;
+  el.querySelectorAll(".cf-school-btn").forEach(b => b.addEventListener("click", () => {
+    const s = confirmSchoolEntries[Number(b.dataset.i)][0];
+    $("confirm-school").value = s;
+    loadConfirmList(s);
+  }));
+}
 
 async function loadConfirmList(school){
   $("confirm-list").innerHTML = "<p>読み込み中...</p>";
