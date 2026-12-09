@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>広報募集部ポータルくん v1.9.0</title>
+<title>広報募集部ポータルくん v1.10.0</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📣</text></svg>">
 <style>
   * { box-sizing: border-box; }
@@ -111,7 +111,7 @@
   /* ---------- モーダル ---------- */
   .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:center; justify-content:center; z-index:50; }
   .modal { background:#fff; border-radius:14px; padding:22px; max-width:420px; width:90%; text-align:center; }
-  .modal p { font-size:16px; }
+  .modal p { font-size:16px; white-space:pre-line; }
   .modal .row { justify-content:center; }
   .modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; z-index:60; }
   .modal-card { background:#fff; border-radius:14px; padding:22px; max-width:420px; width:90%; }
@@ -125,7 +125,7 @@
 <header class="portal-header">
   <div class="brand-area">
     <h1 id="headerBrandTitle" title="ポータル画面へ戻る">📣 広報募集部ポータルくん</h1>
-    <span class="version-tag">v1.9.0</span>
+    <span class="version-tag">v1.10.0</span>
   </div>
   <div id="headerUserArea" class="user-info hidden">
     <button type="button" id="backToPortalBtn" class="btn-home hidden">🏠 ポータルへ</button>
@@ -214,7 +214,7 @@
      ======================================================== -->
 <div id="jizenView" class="container hidden">
   <div class="app-title-bar">
-    <h2>事前相談くん v1.9.0</h2>
+    <h2>事前相談くん v1.10.0</h2>
     <button type="button" class="btn-sub hidden" id="summaryDlBtn">⬇ 集計DL</button>
     <button type="button" class="btn-sub hidden" id="exportRecordsBtn">⬇ 全レコードDL</button>
     <button type="button" class="btn-sub hidden" id="initRecordsBtn" style="color:#dc2626;border-color:#fca5a5">🗑 レコード初期化</button>
@@ -348,16 +348,16 @@
         <button class="btn btn-next" onclick="addStudentToList()">この生徒をリストに追加</button>
         <button class="btn" style="background:#6b7280" onclick="allClearInput()">オールクリア</button>
       </div>
-      <p class="note">「この生徒をリストに追加」：学校名と実力テストの平均点は残して、他の入力を消します。「この学校は終了」（下のリストの横のボタン）：確認のうえ、リスト全員分を登録して全て空欄にします。「オールクリア」：学校名も含めて入力中の内容をすべて消します（入力済みリストは消えません）。</p>
+      <p class="note">「この生徒をリストに追加」：学校名と実力テストの平均点は残して、他の入力を消します。「リストを登録」（下のリストの横のボタン）：確認のうえ、リスト全員分を登録して全て空欄にします。「オールクリア」：学校名も含めて入力中の内容をすべて消します（入力済みリストは消えません）。</p>
     </section>
 
     <section class="card">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-        <h2 style="margin:0">この学校の入力済みリスト（<span id="pending-count">0</span>名）</h2>
-        <button class="btn btn-finish" onclick="finishSchool()">この学校は終了</button>
+        <h2 style="margin:0">入力済みリスト（<span id="pending-count">0</span>名）</h2>
+        <button class="btn btn-finish" onclick="finishSchool()">リストを登録</button>
       </div>
       <table class="list-table" id="pending-table">
-        <tr><th>氏名</th><th>性別</th><th>区分</th><th>関学</th><th>エグゼ</th><th>特進</th><th>特待</th><th>備考欄</th><th></th></tr>
+        <tr><th>学校名</th><th>氏名</th><th>性別</th><th>区分</th><th>関学</th><th>エグゼ</th><th>特進</th><th>特待</th><th>備考欄</th><th></th></tr>
       </table>
     </section>
   </div>
@@ -520,6 +520,7 @@
     <p id="modal-text"></p>
     <div class="row">
       <button class="btn btn-next" id="modal-ok">はい</button>
+      <button class="btn" id="modal-alt" style="display:none;background:#6b7280">代替</button>
       <button class="btn btn-finish" id="modal-cancel">いいえ</button>
     </div>
   </div>
@@ -788,12 +789,20 @@ $("passwordInput").addEventListener("keydown", e => { if (e.key === "Enter") exe
 $("userIdInput").addEventListener("keydown", e => { if (e.key === "Enter") executeLogin(); });
 
 $("logoutBtn").addEventListener("click", () => {
+  if (pending.length && !confirm(`リストに未登録のレコードが残っています（${pending.length}件）。\nこのままログアウトすると、リストの内容は消えてしまいます。ログアウトしますか？`)) return;
+  allowLeave = true;
   clearSession();
   masterLoaded = false;
   pending = []; renderPending();
   $("passwordInput").value = "";
   $("loginError").textContent = ""; $("loginStatus").textContent = "";
   showScreen("login");
+});
+
+/* リストに未登録のレコードが残っている間は、画面を閉じる・再読み込みする前に確認を出す */
+let allowLeave = false;
+window.addEventListener("beforeunload", e => {
+  if (!allowLeave && typeof pending !== "undefined" && pending.length){ e.preventDefault(); e.returnValue = true; }
 });
 
 /* ---------- ポータル：タイル ---------- */
@@ -1067,9 +1076,17 @@ async function openJizen(){
 
 /* ---------- モーダル ---------- */
 let modalCb = null;
-function showModal(text, cb){ $("modal-text").textContent = text; modalCb = cb; $("modal-bg").style.display = "flex"; }
-$("modal-ok").onclick = () => { $("modal-bg").style.display = "none"; if (modalCb) modalCb(true); };
-$("modal-cancel").onclick = () => { $("modal-bg").style.display = "none"; if (modalCb) modalCb(false); };
+function showModal(text, cb){ $("modal-text").textContent = text; modalCb = cb; modalChoiceCb = null; $("modal-alt").style.display = "none"; $("modal-ok").textContent = "はい"; $("modal-cancel").textContent = "いいえ"; $("modal-bg").style.display = "flex"; }
+/* 3択モーダル: cb には "ok" / "alt" / "cancel" が返る */
+let modalChoiceCb = null;
+function showChoiceModal(text, okLabel, altLabel, cancelLabel, cb){
+  $("modal-text").textContent = text; modalChoiceCb = cb; modalCb = null;
+  $("modal-ok").textContent = okLabel; $("modal-alt").textContent = altLabel; $("modal-cancel").textContent = cancelLabel;
+  $("modal-alt").style.display = ""; $("modal-bg").style.display = "flex";
+}
+$("modal-ok").onclick = () => { $("modal-bg").style.display = "none"; if (modalChoiceCb){ const cb = modalChoiceCb; modalChoiceCb = null; cb("ok"); } else if (modalCb) modalCb(true); };
+$("modal-alt").onclick = () => { $("modal-bg").style.display = "none"; if (modalChoiceCb){ const cb = modalChoiceCb; modalChoiceCb = null; cb("alt"); } };
+$("modal-cancel").onclick = () => { $("modal-bg").style.display = "none"; if (modalChoiceCb){ const cb = modalChoiceCb; modalChoiceCb = null; cb("cancel"); } else if (modalCb) modalCb(false); };
 
 /* ---------- オートコンプリート ---------- */
 function attachAC(input, listEl, getList, onPick){
@@ -1391,7 +1408,7 @@ function renderPending(){
   pending.forEach((p, i) => {
     const tr = document.createElement("tr"); tr.className = "p-row";
     const tokutai = p.tokutaiJitsute || p.tokutaiNaishin || "―";
-    tr.innerHTML = `<td>${esc(p.name)}</td><td>${esc(p.sex)}</td><td>${esc(p.shibo)}</td><td>${esc(p.final.kangaku)}</td><td>${esc(p.final.exe)}</td><td>${esc(p.final.tokushin)}</td><td>${esc(tokutai)}</td><td>${esc(p.biko || "")}</td>`;
+    tr.innerHTML = `<td>${esc(dispSchool(p.school))}</td><td>${esc(p.name)}</td><td>${esc(p.sex)}</td><td>${esc(p.shibo)}</td><td>${esc(p.final.kangaku)}</td><td>${esc(p.final.exe)}</td><td>${esc(p.final.tokushin)}</td><td>${esc(tokutai)}</td><td>${esc(p.biko || "")}</td>`;
     const td = document.createElement("td");
     const bd = document.createElement("button"); bd.className = "btn-sub"; bd.textContent = "詳細";
     bd.onclick = () => loadPendingToForm(i);
@@ -1515,6 +1532,36 @@ function addStudentToList(){
   if (!st.name){ alert("生徒氏名を入力してください。"); return; }
   if (!st.school){ alert("中学校を先に入力してください。"); return; }
   if (!validateFinal(st)) return;
+  // 別の学校の生徒を混ぜようとしていないか確認する（編集中の1件は対象から除く）
+  const others = pending.filter((_, i) => i !== editingPendingIndex);
+  const otherSchools = [...new Set(others.map(x => x.school).filter(Boolean))];
+  if (others.length && !otherSchools.includes(st.school)){
+    const schoolsText = otherSchools.map(s => dispSchool(s)).join("・");
+    showChoiceModal(
+      `リストには${schoolsText}の生徒が${others.length}人います。\n別の学校（${dispSchool(st.school)}）の生徒を追加すると、まとめて登録されます。\nどうしますか？`,
+      "先に登録してから追加", "このまま追加", "キャンセル",
+      choice => {
+        if (choice === "ok") registerThenAdd(st, others);
+        else if (choice === "alt") doAddStudent(st);
+      });
+    return;
+  }
+  doAddStudent(st);
+}
+/* リストの既存分を先に登録してから、この生徒を新しいリストに追加する */
+async function registerThenAdd(st, others){
+  try {
+    const res = await callGas({ action: "registerRecords", userId: sessionAuth.userId, records: others, batchId: batchIdOf(others) });
+    if (res.status !== "ok"){ alert(res.message || "登録に失敗しました。リストはそのまま残っています。"); return; }
+    pending = [st];
+    editingPendingIndex = -1; setEditingNotice();
+    renderPending();
+    clearStudentFields(true);
+    if (res.duplicate) alert(`リストの既存分は既に登録済みでした（連番 ${res.firstSeq} 〜 ${res.lastSeq}）。二重登録を防ぎました。続けて「${dispSchool(st.school)}」の生徒をリストに追加しました。`);
+    else alert(`リストの既存分を登録しました（連番 ${res.firstSeq} 〜 ${res.lastSeq}）。続けて「${dispSchool(st.school)}」の生徒をリストに追加しました。`);
+  } catch (err) { alert("通信エラー: " + err.message + "（リストはそのまま残っています）"); }
+}
+function doAddStudent(st){
   if (editingPendingIndex >= 0 && pending[editingPendingIndex]){
     const old = pending[editingPendingIndex];
     if (!confirm(`リストの「${old.name}」さんのデータを上書きしますか？`)) return;
@@ -1542,7 +1589,10 @@ function finishSchool(){
   const list = pending.slice();
   if (!list.length){ alert("登録する生徒がリストにいません。"); return; }
   if (!list[0].school){ alert("中学校を入力してください。"); return; }
-  showModal(`「${dispSchool(list[0].school)}」の ${list.length} 名分を登録して、入力をすべてクリアします。いいですか？`, async ok => {
+  const groups = [];
+  list.forEach(r => { const g = groups.find(g => g.school === r.school); if (g) g.count++; else groups.push({ school: r.school, count: 1 }); });
+  const breakdown = groups.map(g => `・${dispSchool(g.school)}：${g.count}名`).join("\n");
+  showModal(`次の内容を登録して、入力をすべてクリアします。いいですか？\n${breakdown}\n合計 ${list.length} 名`, async ok => {
     if (!ok) return;
     try {
       const res = await callGas({ action: "registerRecords", userId: sessionAuth.userId, records: list, batchId: batchIdOf(list) });
