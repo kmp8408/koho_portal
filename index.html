@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>広報募集部ポータルくん v1.12.0</title>
+<title>広報募集部ポータルくん v1.13.0</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📣</text></svg>">
 <style>
   * { box-sizing: border-box; }
@@ -80,6 +80,7 @@
   .fail { color:#b91c1c; font-weight:bold; }
   .mark { color:#15803d; font-weight:bold; }
   .tokutai { background:#fef9c3; font-weight:bold; padding:4px 8px; font-size:13px; }
+  .jiyu { font-weight:bold; font-size:14px; white-space:nowrap; color:#166534; }
   .btn { border:none; border-radius:10px; padding:12px 22px; font-size:16px; font-weight:bold; cursor:pointer; }
   .btn-primary { background:#16a34a; color:#fff; border:none; border-radius:10px; padding:12px 22px; font-size:16px; font-weight:bold; cursor:pointer; }
   .btn-next { background:#16a34a; color:#fff; }
@@ -125,7 +126,7 @@
 <header class="portal-header">
   <div class="brand-area">
     <h1 id="headerBrandTitle" title="ポータル画面へ戻る">📣 広報募集部ポータルくん</h1>
-    <span class="version-tag">v1.12.0</span>
+    <span class="version-tag">v1.13.0</span>
   </div>
   <div id="headerUserArea" class="user-info hidden">
     <button type="button" id="backToPortalBtn" class="btn-home hidden">🏠 ポータルへ</button>
@@ -214,7 +215,7 @@
      ======================================================== -->
 <div id="jizenView" class="container hidden">
   <div class="app-title-bar">
-    <h2>事前相談くん v1.12.0</h2>
+    <h2>事前相談くん v1.13.0</h2>
     <button type="button" class="btn-sub hidden" id="summaryDlBtn">⬇ 集計DL</button>
     <button type="button" class="btn-sub hidden" id="exportRecordsBtn">⬇ 全レコードDL</button>
     <button type="button" class="btn-sub hidden" id="initRecordsBtn" style="color:#dc2626;border-color:#fca5a5">🗑 レコード初期化</button>
@@ -330,10 +331,10 @@
         </div>
         <div style="flex:1;min-width:230px">
           <table style="width:auto">
-            <tr><th>コース</th><th>最終決定</th><th>特待</th></tr>
-            <tr><th>関学</th><td><select id="final-kangaku" style="width:110px"><option value="">―</option><option>〇</option><option>当日次第</option></select></td><td><span class="tokutai" id="final-tokutai-kangaku" style="display:none"></span></td></tr>
-            <tr><th>エグゼ</th><td><select id="final-exe" style="width:110px"><option value="">―</option><option>〇</option><option>当日次第</option></select></td><td><span class="tokutai" id="final-tokutai-exe" style="display:none"></span></td></tr>
-            <tr><th>特進</th><td><select id="final-tokushin" style="width:110px"><option value="">―</option><option>〇</option><option>当日次第</option></select></td><td><span class="tokutai" id="final-tokutai-tokushin" style="display:none"></span></td></tr>
+            <tr><th>コース</th><th>最終決定</th><th>事由</th><th>特待</th></tr>
+            <tr><th>関学</th><td><select id="final-kangaku" style="width:110px"><option value="">―</option><option>〇</option><option>当日次第</option></select></td><td><span class="jiyu" id="final-jiyu-kangaku"></span></td><td><span class="tokutai" id="final-tokutai-kangaku" style="display:none"></span></td></tr>
+            <tr><th>エグゼ</th><td><select id="final-exe" style="width:110px"><option value="">―</option><option>〇</option><option>当日次第</option></select></td><td><span class="jiyu" id="final-jiyu-exe"></span></td><td><span class="tokutai" id="final-tokutai-exe" style="display:none"></span></td></tr>
+            <tr><th>特進</th><td><select id="final-tokushin" style="width:110px"><option value="">―</option><option>〇</option><option>当日次第</option></select></td><td><span class="jiyu" id="final-jiyu-tokushin"></span></td><td><span class="tokutai" id="final-tokutai-tokushin" style="display:none"></span></td></tr>
           </table>
           <p class="note" style="margin-top:8px">相手に伝えるのは「〇」と「当日次第」の2種類だけです（基準に満たなくても入試で合格する可能性があるため、「合格」「不合格」という言い方はしません）。最終決定は一人につき1コースのみです。</p>
           <div style="margin-top:10px">
@@ -1340,6 +1341,7 @@ function recalc(){
   if (!currentJuku) html += `<div class="note" style="padding:4px 8px">塾相談リストにない生徒です</div>`;
   $("judge-juku").innerHTML = html;
   updateFinalTokutai(blocks, nj, jj);
+  updateFinalJiyu(nj, jj);
   return { nj, jj };
 }
 /* 最終決定の横の特待表示: 実力テストの特待A/B（コース共通）を優先し、なければ内申のC特待（コース別・専願のみ）。
@@ -1356,6 +1358,30 @@ function courseTokutai(course, blocks, nj, jj){
     if (c === course && maxFive >= t.five) best = t.label;
   });
   return best;
+}
+/* 事由（v1.13.0）: 最終決定「〇」のコースについて、塾相談・内申点・実力テストの各判定が
+   同じコース＋同じ専願/併願区分で「〇」だったかを「塾/内/実」形式で表す。
+   当日次第・未選択・区分未選択のときは空欄。判定配列は COURSES 順（専3件→併3件）。 */
+const FINAL_COURSES = ["kangaku", "exe", "tokushin"];
+function jiyuOf(final, shibo, judgeJuku, judgeNaishin, judgeJitsute){
+  const ci = FINAL_COURSES.findIndex(c => final && final[c] === "〇");
+  if (ci < 0 || (shibo !== "専願" && shibo !== "併願")) return "";
+  const i = (shibo === "併願" ? 3 : 0) + ci;
+  const pass = v => v === "〇" || v === "○"; // 内申は「〇」、実力テストは「○」
+  return [
+    (Array.isArray(judgeJuku) && judgeJuku[i]) ? "塾" : "-",
+    pass((judgeNaishin || [])[i]) ? "内" : "-",
+    pass((judgeJitsute || [])[i]) ? "実" : "-"
+  ].join("/");
+}
+function updateFinalJiyu(nj, jj){
+  const shiboEl = document.querySelector("input[name=shibo]:checked");
+  const final = { kangaku: $("final-kangaku").value, exe: $("final-exe").value, tokushin: $("final-tokushin").value };
+  const jiyu = jiyuOf(final, shiboEl ? shiboEl.value : "", currentJuku ? currentJuku.marks : null, nj.res, jj.res);
+  FINAL_COURSES.forEach(c => {
+    const span = $("final-jiyu-" + c);
+    if (span) span.textContent = (final[c] === "〇") ? jiyu : "";
+  });
 }
 function updateFinalTokutai(blocks, nj, jj){
   [["kangaku", "final-kangaku", "final-tokutai-kangaku"],
@@ -1394,6 +1420,8 @@ function collectStudent(){
     judgeJitsute: jj.res, tokutaiJitsute: jj.tokutai,
     attrs: { catholic: $("attr-catholic").checked, sibling: $("attr-sibling").checked, grad: $("attr-grad").checked },
     final: { kangaku: $("final-kangaku").value, exe: $("final-exe").value, tokushin: $("final-tokushin").value },
+    jiyu: jiyuOf({ kangaku: $("final-kangaku").value, exe: $("final-exe").value, tokushin: $("final-tokushin").value },
+      shibo ? shibo.value : "", currentJuku ? currentJuku.marks : null, nj.res, jj.res),
   };
 }
 /* 入力済みリストの編集中インデックス（-1 = 編集中ではない） */
@@ -1838,6 +1866,7 @@ async function saveConfirm(){
   }
   const jj = judgeJitsute(r.jitsute.map(x => x ? { diff: x.diff, raw: x.raw } : { diff: null, raw: null }));
   r.judgeJitsute = jj.res; r.tokutaiJitsute = jj.tokutai;
+  r.jiyu = jiyuOf(r.final, r.shibo, r.judgeJuku, r.judgeNaishin, r.judgeJitsute);
   try {
     const res = await callGas({ action: "updateRecord", userId: sessionAuth.userId, seq: rec.seq, data: r });
     if (res.status !== "ok"){ alert(res.message || "保存に失敗しました。"); return; }

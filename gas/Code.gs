@@ -1,5 +1,5 @@
 /******************************************************
-* 広報募集部ポータルくん v1.12.0 GAS（骨子）
+* 広報募集部ポータルくん v1.13.0 GAS（骨子）
 * - 認証: 共通ユーザーマスター（G列=広報募集部権限）
 *   権限は admin / kouhou / user / 空欄。「空欄」と「user」は別物（2026-12-05 KMP確認）:
 *   ポータルへのログインはマスター登録者全員ができるが、事前相談くんを使えるのは
@@ -461,7 +461,7 @@ function exportRecordsData({ userId }) {
     .concat(courses.map(c => '実力テスト判定 ' + c))
     .concat(['特待（内申）', '特待（実力テスト）'])
     .concat(courses.map(c => '塾相談 ' + c))
-    .concat(['最終決定 関学', '最終決定 エグゼ', '最終決定 特進', '属性', '備考', '塾相談リストの氏名', '表記差異', '最終修正者', '最終修正日時'])
+    .concat(['最終決定 関学', '最終決定 エグゼ', '最終決定 特進', '事由', '属性', '備考', '塾相談リストの氏名', '表記差異', '最終修正者', '最終修正日時'])
     .concat(['加点'])
     .concat(subs9.map(x => '内申（2学期のみ）' + x))
     .concat(subs9.map(x => '内申（1・2学期）' + x))
@@ -495,7 +495,7 @@ function exportRecordsData({ userId }) {
       .concat(courses.map((c, i) => (d.judgeJitsute || [])[i] || ''))
       .concat([d.tokutaiNaishin || '', d.tokutaiJitsute || ''])
       .concat(courses.map((c, i) => (Array.isArray(d.judgeJuku) && d.judgeJuku[i]) ? '○' : ''))
-      .concat([(d.final || {}).kangaku || '', (d.final || {}).exe || '', (d.final || {}).tokushin || '',
+      .concat([(d.final || {}).kangaku || '', (d.final || {}).exe || '', (d.final || {}).tokushin || '', d.jiyu || '',
         attrs, d.biko || d.comment || '', d.jukuLinkedName || '', d.jukuSpellingDiff ? 'あり' : '', d.updatedByName || '', d.updatedAt || ''])
       .concat([d.katen != null ? d.katen : ''])
       .concat(subVals(bT2))
@@ -505,7 +505,7 @@ function exportRecordsData({ userId }) {
       .concat(detPart('avgs')));
   });
   // 列の並び替え（v1.8.1）: 主要項目を先頭に集め、残りのフィールドは従来の順序のまま後ろに続ける
-  const lead = ['連番', '学校名', '氏名', '性別', '区分', '最終決定 関学', '最終決定 エグゼ', '最終決定 特進', '備考', '特待（内申）', '特待（実力テスト）'];
+  const lead = ['連番', '学校名', '氏名', '性別', '区分', '最終決定 関学', '最終決定 エグゼ', '最終決定 特進', '事由', '備考', '特待（内申）', '特待（実力テスト）'];
   const leadIdx = lead.map(name => header.indexOf(name)).filter(i => i >= 0);
   const order = leadIdx.concat(header.map((_, i) => i).filter(i => !leadIdx.includes(i)));
   const sorted = rows.map(row => order.map(i => row[i]));
