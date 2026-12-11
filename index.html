@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>広報募集部ポータルくん v1.15.0</title>
+<title>広報募集部ポータルくん v1.16.0</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📣</text></svg>">
 <style>
   * { box-sizing: border-box; }
@@ -126,7 +126,7 @@
 <header class="portal-header">
   <div class="brand-area">
     <h1 id="headerBrandTitle" title="ポータル画面へ戻る">📣 広報募集部ポータルくん</h1>
-    <span class="version-tag">v1.15.0</span>
+    <span class="version-tag">v1.16.0</span>
   </div>
   <div id="headerUserArea" class="user-info hidden">
     <button type="button" id="backToPortalBtn" class="btn-home hidden">🏠 ポータルへ</button>
@@ -215,7 +215,7 @@
      ======================================================== -->
 <div id="jizenView" class="container hidden">
   <div class="app-title-bar">
-    <h2>事前相談くん v1.15.0</h2>
+    <h2>事前相談くん v1.16.0</h2>
     <button type="button" class="btn-sub hidden" id="summaryDlBtn">⬇ 集計DL</button>
     <button type="button" class="btn-sub hidden" id="exportRecordsBtn">⬇ 全レコードDL</button>
     <button type="button" class="btn-sub hidden" id="initRecordsBtn" style="color:#dc2626;border-color:#fca5a5">🗑 レコード初期化</button>
@@ -357,10 +357,13 @@
     <section class="card">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
         <h2 style="margin:0">入力済みリスト（<span id="pending-count">0</span>名）</h2>
-        <button class="btn btn-finish" onclick="finishSchool()">リストを登録</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn-sub" onclick="downloadPendingList()">⬇ Excelダウンロード</button>
+          <button class="btn btn-finish" onclick="finishSchool()">リストを登録</button>
+        </div>
       </div>
       <table class="list-table" id="pending-table">
-        <tr><th>学校名</th><th>氏名</th><th>性別</th><th>区分</th><th>関学</th><th>エグゼ</th><th>特進</th><th>特待</th><th>備考欄</th><th></th></tr>
+        <tr><th>学校名</th><th>氏名</th><th>性別</th><th>区分</th><th>関学</th><th>エグゼ</th><th>特進</th><th>事由</th><th>特待</th><th>備考欄</th><th></th></tr>
       </table>
     </section>
   </div>
@@ -1340,11 +1343,12 @@ function recalc(){
   updateFinalJiyu(nj, jj);
   return { nj, jj };
 }
-/* 最終決定の横の特待表示: 実力テストの特待A/B（コース共通）を優先し、なければ内申のC特待（コース別・専願のみ）。
+/* 最終決定の横の特待表示: 特待は専願のみ（v1.16.0で実力テスト特待A/Bにも専願チェックを追加）。
+   実力テストの特待A/B（コース共通）を優先し、なければ内申のC特待（コース別）。
    優先順位は A > B > C（A/Bの優先は judgeJitsute が返す単一の最上位ラベルで担保される） */
 function courseTokutai(course, blocks, nj, jj, shibo){
-  if (jj.tokutai) return jj.tokutai;
   if (shibo !== "専願") return "";
+  if (jj.tokutai) return jj.tokutai;
   const maxFive = Math.max(...blocks.map(b => b.five ?? -1));
   if (maxFive < 0) return "";
   let best = "";
@@ -1427,14 +1431,31 @@ function setEditingNotice(){
   $("editing-notice").classList.toggle("hidden", !on);
   if (on) $("editing-name").textContent = pending[editingPendingIndex].name;
 }
+/* 入力済みリストの1行分（画面表示とExcelダウンロードで共通。特待は専願のみ表示） */
+function pendingRowValues(p){
+  const fin = p.final || {};
+  const tokutai = p.shibo === "専願" ? (p.tokutaiJitsute || p.tokutaiNaishin || "―") : "―";
+  return [dispSchool(p.school), p.name || "", p.sex || "", p.shibo || "",
+    fin.kangaku || "", fin.exe || "", fin.tokushin || "", p.jiyu || "", tokutai, p.biko || ""];
+}
+/* 入力済みリストをそのままExcelでダウンロードする（画面側で .xlsx を組み立てる既存方式） */
+function downloadPendingList(){
+  if (!pending.length){ alert("入力済みリストはまだありません。"); return; }
+  const headers = ["学校名", "氏名", "性別", "区分", "関学", "エグゼ", "特進", "事由", "特待", "備考欄"];
+  const blob = buildXlsxBlob(headers, pending.map(pendingRowValues), "入力済みリスト");
+  const now = new Date(); const pad = n => String(n).padStart(2, "0");
+  const stamp = now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + "-" + pad(now.getHours()) + pad(now.getMinutes());
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "入力済みリスト_" + stamp + ".xlsx"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 function renderPending(){
   $("pending-count").textContent = pending.length;
   const t = $("pending-table");
   t.querySelectorAll("tr.p-row").forEach(r => r.remove());
   pending.forEach((p, i) => {
     const tr = document.createElement("tr"); tr.className = "p-row";
-    const tokutai = p.tokutaiJitsute || p.tokutaiNaishin || "―";
-    tr.innerHTML = `<td>${esc(dispSchool(p.school))}</td><td>${esc(p.name)}</td><td>${esc(p.sex)}</td><td>${esc(p.shibo)}</td><td>${esc(p.final.kangaku)}</td><td>${esc(p.final.exe)}</td><td>${esc(p.final.tokushin)}</td><td>${esc(tokutai)}</td><td>${esc(p.biko || "")}</td>`;
+    tr.innerHTML = pendingRowValues(p).map(v => `<td>${esc(v)}</td>`).join("");
     const td = document.createElement("td");
     const bd = document.createElement("button"); bd.className = "btn-sub"; bd.textContent = "詳細";
     bd.onclick = () => loadPendingToForm(i);
