@@ -1,5 +1,5 @@
 /******************************************************
-* 広報募集部ポータルくん v1.16.0 GAS（骨子）
+* 広報募集部ポータルくん v1.17.0 GAS（骨子）
 * - 認証: 共通ユーザーマスター（G列=広報募集部権限）
 *   権限は admin / kouhou / user / 空欄。「空欄」と「user」は別物（2026-12-05 KMP確認）:
 *   ポータルへのログインはマスター登録者全員ができるが、事前相談くんを使えるのは
@@ -493,7 +493,9 @@ function exportRecordsData({ userId }) {
       jt(2).total != null ? jt(2).total : '', jt(2).avg != null ? jt(2).avg : '']
       .concat(courses.map((c, i) => (d.judgeNaishin || [])[i] || ''))
       .concat(courses.map((c, i) => (d.judgeJitsute || [])[i] || ''))
-      .concat([d.tokutaiNaishin || '', d.tokutaiJitsute || ''])
+      // 特待（内申）=C特待は専願のみ（v1.17.0）: 併願・区分未選択のレコードでは「（専願のみ）」を付ける。
+      // 特待（実力テスト）=A/Bは併願でも可のため変更なし。
+      .concat([(d.tokutaiNaishin && d.shibo !== '専願') ? '（専願のみ）' + d.tokutaiNaishin : (d.tokutaiNaishin || ''), d.tokutaiJitsute || ''])
       .concat(courses.map((c, i) => (Array.isArray(d.judgeJuku) && d.judgeJuku[i]) ? '○' : ''))
       .concat([(d.final || {}).kangaku || '', (d.final || {}).exe || '', (d.final || {}).tokushin || '', d.jiyu || '',
         attrs, d.biko || d.comment || '', d.jukuLinkedName || '', d.jukuSpellingDiff ? 'あり' : '', d.updatedByName || '', d.updatedAt || ''])

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>広報募集部ポータルくん v1.16.0</title>
+<title>広報募集部ポータルくん v1.17.0</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📣</text></svg>">
 <style>
   * { box-sizing: border-box; }
@@ -126,7 +126,7 @@
 <header class="portal-header">
   <div class="brand-area">
     <h1 id="headerBrandTitle" title="ポータル画面へ戻る">📣 広報募集部ポータルくん</h1>
-    <span class="version-tag">v1.16.0</span>
+    <span class="version-tag">v1.17.0</span>
   </div>
   <div id="headerUserArea" class="user-info hidden">
     <button type="button" id="backToPortalBtn" class="btn-home hidden">🏠 ポータルへ</button>
@@ -215,7 +215,7 @@
      ======================================================== -->
 <div id="jizenView" class="container hidden">
   <div class="app-title-bar">
-    <h2>事前相談くん v1.16.0</h2>
+    <h2>事前相談くん v1.17.0</h2>
     <button type="button" class="btn-sub hidden" id="summaryDlBtn">⬇ 集計DL</button>
     <button type="button" class="btn-sub hidden" id="exportRecordsBtn">⬇ 全レコードDL</button>
     <button type="button" class="btn-sub hidden" id="initRecordsBtn" style="color:#dc2626;border-color:#fca5a5">🗑 レコード初期化</button>
@@ -1317,6 +1317,13 @@ function judgeJitsute(sits){
   const tt = [...CRIT.tokutaiJitsute].sort((a,b) => b.raw - a.raw).find(x => maxRaw >= x.raw);
   return { res, tokutai: tt ? tt.label : "" };
 }
+/* 内申C特待の表示ラベル（v1.17.0）: C特待は専願のみ。併願・区分未選択では
+   「（専願のみ）C特待KG」と条件付きで表示し、相談時の見逃しを防ぐ。
+   実力テスト特待A/Bは併願でも可なので、この接頭辞は付けない。 */
+function cTokutaiLabel(label, shibo){
+  if (!label) return "";
+  return shibo === "専願" ? label : "（専願のみ）" + label;
+}
 function judgeTable(el, res, tokutai){
   let html = "<table>" + COURSES.map((c,i) => {
     const v = res[i];
@@ -1330,7 +1337,8 @@ function recalc(){
   const blocks = naishinBlocks();
   const sits = jitsuteSittings();
   const nj = judgeNaishin(blocks), jj = judgeJitsute(sits);
-  judgeTable($("judge-naishin"), nj.res, nj.tokutai);
+  const shiboEl0 = document.querySelector("input[name=shibo]:checked");
+  judgeTable($("judge-naishin"), nj.res, cTokutaiLabel(nj.tokutai, shiboEl0 ? shiboEl0.value : ""));
   judgeTable($("judge-jitsute"), jj.res, jj.tokutai);
   // 塾相談
   let html = "<table>" + COURSES.map((c,i) => {
@@ -1343,11 +1351,11 @@ function recalc(){
   updateFinalJiyu(nj, jj);
   return { nj, jj };
 }
-/* 最終決定の横の特待表示: 特待は専願のみ（v1.16.0で実力テスト特待A/Bにも専願チェックを追加）。
+/* 最終決定の横の特待表示（v1.17.0で訂正）: 実力テスト特待A/Bは併願でも可。
+   内申C特待は専願のみで、併願・区分未選択では「（専願のみ）C特待KG」と表示する。
    実力テストの特待A/B（コース共通）を優先し、なければ内申のC特待（コース別）。
    優先順位は A > B > C（A/Bの優先は judgeJitsute が返す単一の最上位ラベルで担保される） */
 function courseTokutai(course, blocks, nj, jj, shibo){
-  if (shibo !== "専願") return "";
   if (jj.tokutai) return jj.tokutai;
   const maxFive = Math.max(...blocks.map(b => b.five ?? -1));
   if (maxFive < 0) return "";
@@ -1356,7 +1364,7 @@ function courseTokutai(course, blocks, nj, jj, shibo){
     const c = /KG|関学/.test(t.label) ? "kangaku" : /エグゼ/.test(t.label) ? "exe" : (idx === 0 ? "kangaku" : idx === 1 ? "exe" : "");
     if (c === course && maxFive >= t.five) best = t.label;
   });
-  return best;
+  return cTokutaiLabel(best, shibo);
 }
 /* 事由（v1.13.0、v1.14.0で内申の根拠を内5/内9に細分）: 最終決定「〇」のコースについて、
    塾相談・内申点・実力テストの各判定が同じコース＋同じ専願/併願区分で「〇」だったかを
@@ -1431,10 +1439,11 @@ function setEditingNotice(){
   $("editing-notice").classList.toggle("hidden", !on);
   if (on) $("editing-name").textContent = pending[editingPendingIndex].name;
 }
-/* 入力済みリストの1行分（画面表示とExcelダウンロードで共通。特待は専願のみ表示） */
+/* 入力済みリストの1行分（画面表示とExcelダウンロードで共通。
+   特待A/Bは併願でも表示、C特待は併願・区分未選択で「（専願のみ）」付き） */
 function pendingRowValues(p){
   const fin = p.final || {};
-  const tokutai = p.shibo === "専願" ? (p.tokutaiJitsute || p.tokutaiNaishin || "―") : "―";
+  const tokutai = p.tokutaiJitsute || cTokutaiLabel(p.tokutaiNaishin, p.shibo) || "―";
   return [dispSchool(p.school), p.name || "", p.sex || "", p.shibo || "",
     fin.kangaku || "", fin.exe || "", fin.tokushin || "", p.jiyu || "", tokutai, p.biko || ""];
 }
@@ -1901,10 +1910,10 @@ function cfRecalc(){
   }).join("") + "</table>";
   if (!Array.isArray(r.judgeJuku)) html += `<div class="note" style="padding:4px 8px">塾相談リストにない生徒です</div>`;
   $("cf-judge-juku").innerHTML = html;
-  judgeTable($("cf-judge-naishin"), nj.res, nj.tokutai);
-  judgeTable($("cf-judge-jitsute"), jj.res, jj.tokutai);
   const shiboEl = document.querySelector("input[name=cf-shibo]:checked");
   const shibo = shiboEl ? shiboEl.value : "";
+  judgeTable($("cf-judge-naishin"), nj.res, cTokutaiLabel(nj.tokutai, shibo));
+  judgeTable($("cf-judge-jitsute"), jj.res, jj.tokutai);
   const final = { kangaku: $("cf-kangaku").value, exe: $("cf-exe").value, tokushin: $("cf-tokushin").value };
   const jiyu = jiyuOf(final, shibo, r.judgeJuku, nj.basis, jj.res);
   FINAL_COURSES.forEach(c => {
